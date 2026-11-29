@@ -71,11 +71,10 @@ export async function handle(req, env, request = fetch) {
     while (folder) {
       if (seen.has(folder)) throw new Problem(400,'مسیر پوشه معتبر نیست.');
       seen.add(folder);
-      const cat = await owned('life_categories',folder,'parent_id,name');
-      if (!cat.parent_id && !/^کار(?: \(بازیابی\))*$/.test(cat.name.trim())) throw new Problem(403,'ویس باید در بخش کار باشد.');
+      const cat = await owned('life_categories',folder,'parent_id');
       folder = cat.parent_id;
     }
-    if (!seen.size) throw new Problem(403,'پوشه کار پیدا نشد.');
+    if (!seen.size) throw new Problem(403,'پوشه یادداشت پیدا نشد.');
     if (!key) throw new Problem(503,'برای فعال شدن تبدیل، کلید هیبانا (HIBANA_API_KEY) باید در تنظیمات سرور ثبت شود.');
     const media = await request(base+'/storage/v1/object/authenticated/life-notes/'+path.split('/').map(encodeURIComponent).join('/'),{headers});
     if (!media.ok) throw new Problem(404,'دریافت فایل صوتی امکان‌پذیر نبود.');
