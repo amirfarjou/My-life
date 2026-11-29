@@ -3,6 +3,47 @@ const dayNames = ['یکشنبه','دوشنبه','سه‌شنبه','چهارشن�
 const dayOrder = [6,0,1,2,3,4,5];
 const calendar = new Intl.DateTimeFormat('fa-IR', {weekday:'long',month:'long',day:'numeric'});
 
+export const persianMonths=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+const fmt=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{year:'numeric',month:'numeric',day:'numeric'});
+export function parts(x){let p=Object.fromEntries(fmt.formatToParts(x).map(a=>[a.type,a.value]));return [+p.year,+p.month,+p.day]}
+function iso(x){return [x.getFullYear(),String(x.getMonth()+1).padStart(2,'0'),String(x.getDate()).padStart(2,'0')].join('-')}
+export function convert(y,m,k){if(!Number.isInteger(y)||y<1||y>3000)return null;let x=new Date(y+621,2,18,12);for(let i=0;i<380;i++,x.setDate(x.getDate()+1)){let p=parts(x);if(p[0]===y&&p[1]===m&&p[2]===k)return iso(x)}return null}
+
+const dateLabel=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'long',day:'numeric'});
+export function noteTitle(title,date){
+  return (title||'بدون عنوان')+(date?' · '+dateLabel.format(new Date(date+'T12:00:00')):'');
+}
+
+export function noteDateControl(parent,date,changed,el,btn){
+  const group=el('details','',parent), summary=el('summary','',group);
+  const year=el('input','',group),month=el('select','',group),day=el('select','',group);
+  year.type='number';year.min=1;year.max=3000;
+  year.setAttribute('aria-label','سال شمسی');month.setAttribute('aria-label','ماه');day.setAttribute('aria-label','روز');
+  persianMonths.forEach((name,i)=>el('option',name,month).value=i+1);
+  function fillDays(selected){
+    const count=+month.value<=6?31:+month.value<=11?30:convert(+year.value,12,30)?30:29;
+    day.replaceChildren();
+    for(let i=1;i<=count;i++)el('option',String(i),day).value=i;
+    day.value=Math.min(selected||1,count);
+  }
+  function reset(){
+    const [y,m,d]=parts(date?new Date(date+'T12:00:00'):new Date());
+    year.value=y;month.value=m;fillDays(d);
+  }
+  function commit(value){
+    date=value;summary.textContent=date?dateLabel.format(new Date(date+'T12:00:00')):'افزودن تاریخ (اختیاری)';
+    clear.hidden=!date;group.open=false;
+  }
+  year.onchange=month.onchange=()=>fillDays(+day.value);
+  group.ontoggle=()=>{if(group.open)reset()};
+  btn('ثبت تاریخ',group,()=>{
+    const value=convert(+year.value,+month.value,+day.value);
+    if(!value)throw Error('تاریخ شمسی معتبر وارد کنید');
+    commit(value);changed(value);
+  });
+  const clear=btn('حذف تاریخ',group,()=>{commit(null);changed(null)});
+  commit(date);
+}
 export function normalize(text) {
   return String(text ?? '').normalize('NFKC').replace(/ي|ى/g,'ی').replace(/ك/g,'ک')
     .replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[\s\u200c]+/g,' ').trim().toLowerCase();
@@ -135,13 +176,13 @@ export function plannerTools({db,q,el,btn,user,cats,pathName,openDay,show,screen
     const view=screen('جست‌وجو');const input=el('input','',view);input.type='search';input.placeholder='عنوان، متن، پوشه یا فعالیت';input.focus();
     const results=el('div','در حال دریافت…',view);
     const [notes,daily]=await Promise.all([
-      list('life_goals','id,category_id,title,description,recognized_text',q=>q.is('deleted_at',null)),
+      list('life_goals','id,category_id,title,description,recognized_text,note_date',q=>q.is('deleted_at',null)),
       list('life_daily','id,plan_date,content,section,recognized_text',q=>q.is('deleted_at',null))
     ]);
     const categories=cats();
     const entries=[
       ...categories.map(c=>[pathName(c),'',()=>show(c)]),
-      ...notes.filter(n=>categories.some(c=>c.id===n.category_id)).map(n=>[n.title||'یادداشت', [n.description,n.recognized_text].join(' '),()=>show(categories.find(c=>c.id===n.category_id),n.id)]),
+      ...notes.filter(n=>categories.some(c=>c.id===n.category_id)).map(n=>[noteTitle(n.title,n.note_date), [n.description,n.recognized_text].join(' '),()=>show(categories.find(c=>c.id===n.category_id),n.id)]),
       ...daily.map(r=>[(r.content||r.section)+' · '+calendar.format(new Date(r.plan_date+'T12:00')),r.recognized_text,()=>openDay(r.plan_date,r.id)])
     ];
     function draw(){
