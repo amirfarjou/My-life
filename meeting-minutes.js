@@ -1,17 +1,19 @@
 export function addMinutesControl(line, noteId, path, db, append) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = 'تبدیل به صورت‌جلسه';
-  button.title = 'ارسال همین ویس به OpenAI برای تهیه پیش‌نویس';
+  button.textContent = 'تبدیل به صورت‌جلسه با هیبانا';
+  button.title = 'ارسال همین ویس به هیبانا (مدل Gemini) برای تهیه پیش‌نویس';
   const panel = document.createElement('div');
   panel.setAttribute('aria-live','polite');
-  line.append(button,panel);
+  const notice = document.createElement('small');
+  notice.textContent = 'با زدن دکمه، همین ویس برای پردازش با مدل Gemini از طریق هیبانا ارسال می‌شود.';
+  line.append(notice,button,panel);
   button.onclick = async () => {
     if (button.disabled) return;
     button.disabled = true;
     panel.textContent = 'در حال تبدیل ویس به صورت‌جلسه…';
     try {
-      const {data,error} = await db.functions.invoke('meeting-minutes',{body:{noteId,path}});
+      const {data,error} = await db.functions.invoke('meeting-minutes',{body:{noteId,path,provider:'hibana'}});
       if (error) {
         const detail = await error.context?.json?.().catch(()=>null);
         throw Error(detail?.error || 'تبدیل انجام نشد. اتصال اینترنت را بررسی کنید.');
