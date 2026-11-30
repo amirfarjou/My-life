@@ -16,7 +16,7 @@
 .home-folders header button{font-size:14px;color:#e8d4a9;background:transparent;border-color:#534a3b}
 .home-grid button{min-height:60px;text-align:start;padding-inline:16px;overflow-wrap:anywhere}.home-dashboard button:active{filter:brightness(1.12)}
 @media(max-width:550px){.home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home-tools button{font-size:14px}.home-daily{gap:12px;padding:16px}}
-</style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script type="module">
+.file-picker details{margin:10px 4px}.file-picker summary{cursor:pointer;color:#ead4a9;padding:8px 0}.file-picker details small{display:block;margin:6px 0}</style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script type="module">
 import {practiceTools} from './leitner.js?v=practice-only';
 import {addGarmin} from './garmin-notes.js?v=strength-only';
 import {addMinutesControl} from './meeting-minutes.js';
@@ -76,6 +76,34 @@ function edit(r){const id=r?.id||crypto.randomUUID(),owner=user.id;currentId=id;
 const input=el('input','',picker);input.type='file';input.multiple=true;input.hidden=true;
 const choose=el('button','ضمیمه کردن فایل',picker);choose.type='button';choose.onclick=()=>input.click();
 el('small','از Files یا Downloads انتخاب کنید، یا فایل را اینجا بکشید. برای پیوست ایمیل در آیپد، ابتدا «Save to Files» را بزنید.',picker);
+const notesImport=el('details','',picker);
+el('summary','ضمیمه از Notes آیپد',notesImport);
+el('small','فایل، عکس یا متن را در Notes کپی کن. در کادر زیر نگه دار و Paste را بزن.',notesImport);
+const pasteBox=el('textarea','',notesImport);
+pasteBox.rows=2;pasteBox.placeholder='اینجا بچسبان';pasteBox.setAttribute('aria-label','چسباندن پیوست از Notes');
+const hint=el('small','',notesImport);hint.setAttribute('role','status');
+function attachNotesPaste(data){
+  const originals=Array.from(data.files||[]);
+  if(!originals.length){
+    for(const item of Array.from(data.items||[])){
+      if(item.kind==='file'){const f=item.getAsFile();if(f)originals.push(f)}
+    }
+  }
+  if(originals.length){attachFiles(originals);return true}
+  const value=data.getData('text/plain');
+  if(!value.trim())return false;
+  const label=value.trim().split(/\r?\n/)[0].slice(0,48).replace(/[\\/:*?"<>|\u0000-\u001f]/g,' ').trim()||'یادداشت';
+  attachFiles([new File(['\uFEFF',value],label+'.txt',{type:'text/plain;charset=utf-8'})]);return true;
+}
+pasteBox.onpaste=e=>{
+  if(!e.clipboardData)return;
+  e.preventDefault();
+  if(attachNotesPaste(e.clipboardData)){pasteBox.value='';hint.textContent='پیوست به یادداشت اضافه شد.'}
+  else hint.textContent='برای این نوع پیوست، فایل را در Files ذخیره و از آنجا انتخاب کن.';
+};
+el('small','برای کل یادداشت، در Notes از منوی اشتراک‌گذاری یک PDF در Files ذخیره کن.',notesImport);
+const fromFiles=el('button','انتخاب فایل ذخیره‌شده از Notes',notesImport);
+fromFiles.type='button';fromFiles.onclick=()=>input.click();
 let info=el('div','',form);const previews=new Map();
 function enableMinutes(items){for(const item of items){const entry=previews.get(item.path);if(!entry||entry.minutes||!mediaType(item).startsWith('audio/'))continue;entry.minutes=true;addMinutesControl(entry.line,id,item.path,db,text=>{t.value=[t.value,'صورت‌جلسه\n'+text].filter(Boolean).join('\n\n');mode('keyboard');change()})}}
 function refresh(){let keep=new Set();for(const item of [...attachments,...files]){let key=item.path||item;keep.add(key);let existing=previews.get(key);if(existing){existing.state.textContent=files.includes(item)?'در انتظار آپلود':'آپلود شد';continue}let line=el('div','',info);line.className='attachment-preview';el('strong',item.name,line);let state=el('small',files.includes(item)?'در انتظار آپلود':'آپلود شد',line);let entry={line,state};previews.set(key,entry);let type=mediaType(item);function render(url){if(!line.isConnected)return;let media;if(type.startsWith('image/')){media=el('img','',line);media.src=url;media.style.maxHeight='300px'}else if(type.startsWith('audio/')||type.startsWith('video/')){media=el(type.startsWith('audio/')?'audio':'video','',line);media.controls=true;media.preload='metadata';media.src=url;media.style.maxWidth='100%'}let link=el('a','باز کردن فایل',line);link.href=url;link.target='_blank';link.rel='noopener noreferrer';if(item instanceof Blob)link.download=item.name}if(item instanceof Blob){entry.url=URL.createObjectURL(item);render(entry.url)}else{let local=item.localPreview;if(local)render(local);else q(db.storage.from('life-notes').createSignedUrl(item.path,3600,/^(audio|video|image)\//.test(type)||type==='application/pdf'?{}:{download:item.name||true})).then(d=>render(d.signedUrl)).catch(err=>el('small','خطای نمایش: '+err.message,line))}btn('حذف پیوست',line,()=>{if(!confirm('این پیوست از یادداشت حذف شود؟'))return;attachments=attachments.filter(x=>x!==item);files=files.filter(x=>x!==item);refresh();change()})}for(const [key,entry] of previews){if(!keep.has(key)){entry.line.remove();if(entry.url)URL.revokeObjectURL(entry.url);previews.delete(key)}}}function attachFiles(selected){
