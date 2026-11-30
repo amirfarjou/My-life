@@ -7,7 +7,7 @@ export function isTrainingPath(names){return names.map(cleanName).join('/')==='�
 export function summary(row){
   const id=String(row.activityId??''),start=row.startTimeLocal||'';
   if(!/^\d+$/.test(id)||!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(start))fail(502,'تاریخ یا شناسه یکی از تمرین‌ها معتبر نبود.');
-  const data={title:String(row.activityName||'تمرین'),time:start.slice(11,16)};
+  const data={activityType:row.activityType.typeKey,title:String(row.activityName||'تمرین'),time:start.slice(11,16)};
   for(const k of ['duration','calories','averageHR','maxHR','totalSets','totalReps','distance']){
     if(Number.isFinite(row[k])&&row[k]>=0)data[k]=row[k];
   }
@@ -58,15 +58,18 @@ export async function handle(req,env,request=fetch){
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month>end.slice(0,7))fail(400,'ماه معتبر انتخاب کن.');
       start=month+'-01';const last=new Date(start+'T12:00:00Z');last.setUTCMonth(last.getUTCMonth()+1,0);until=last.toISOString().slice(0,10);
     }
-    const activities=new Map();
+    const activities=new Map(),seen=new Set();
     for(let offset=0;;offset+=99){
-      const query=new URLSearchParams({startDate:start,endDate:until,start:String(offset),limit:'99'});
+      const query=new URLSearchParams({activitySubType:'strength_training',startDate:start,endDate:until,start:String(offset),limit:'99'});
       const page=await garmin('/activitylist-service/activities/search/activities?'+query,{headers:{Authorization:'Bearer '+token}});
       if(!Array.isArray(page))fail(502,'پاسخ تمرین‌های گارمین معتبر نبود.');
-      const before=activities.size;
-      for(const raw of page){const row=summary(raw);activities.set(row.activity_id,{...row,category_id:category,user_id:owner})}
+      const before=seen.size;
+      for(const raw of page){
+        seen.add(raw.activityId);
+        if(raw.activityType?.typeKey!=='strength_training')continue;
+        const row=summary(raw);activities.set(row.activity_id,{...row,category_id:category,user_id:owner})}
       if(page.length<99)break;
-      if(activities.size===before)fail(502,'صفحه‌بندی گارمین کامل نشد.');
+      if(seen.size===before)fail(502,'صفحه‌بندی گارمین کامل نشد.');
     }
     if(activities.size){
       const saved=await request(db+'/rest/v1/life_garmin_workouts?on_conflict=category_id,activity_id',{method:'POST',headers:{...userHeaders,Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([...activities.values()])});
