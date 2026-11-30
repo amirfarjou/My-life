@@ -22,14 +22,24 @@ export function practiceTools({db,q,el,btn,user,cats,pathName,show,view,back,hea
     if(!active?.area.isConnected)return false;
     active.onBack();return true;
   }
-  function practice(c){
-    const area=screen(c,'تمرین',()=>show(c));
-    btn('لایتنر',area,()=>deck(c));
+  function eligible(c){
+    if(!c?.parent_id)return false;
+    const seen=new Set();
+    while(c.parent_id){
+      if(seen.has(c.id))return false;
+      seen.add(c.id);c=cats().find(parent=>parent.id===c.parent_id);
+      if(!c)return false;
+    }
+    return ['هنر','ورزش','علم'].includes(c.name.trim().replace(/(?: \(بازیابی\))+$/,''));
+  }
+  function folderButton(c,parent){
+    if(eligible(c))btn('لایتنر',parent,()=>deck(c));
   }
   function deck(c){
-    const area=screen(c,'تمرین ← لایتنر',()=>practice(c));
+    if(!eligible(c))return;
+    const area=screen(c,'لایتنر',()=>show(c));
     el('p','مرور پس از ۱، ۲، ۴، ۸ و ۱۶ روز. پاسخ نادرست، کارت را به مرحله اول برمی‌گرداند.',area);
-    const create=el('details','',area);el('summary','افزودن کارت تمرین',create);
+    const create=el('details','',area);el('summary','افزودن کارت',create);
     const prompt=el('textarea','',create);prompt.placeholder='سؤال یا تمرینی که باید انجام بدهی';prompt.maxLength=4000;
     const answer=el('textarea','',create);answer.placeholder='پاسخ یا معیار انجام درست (اختیاری)';answer.maxLength=8000;
     let newId=crypto.randomUUID(), generation=0;
@@ -66,7 +76,7 @@ export function practiceTools({db,q,el,btn,user,cats,pathName,show,view,back,hea
       if(!area.isConnected||version!==generation)return;
       list.replaceChildren();const day=today();
       cards.sort((a,b)=>(a.due_on||'').localeCompare(b.due_on||''));
-      const due=cards.filter(r=>r.due_on&&r.due_on<=day),future=cards.filter(r=>r.due_on>day),archive=cards.filter(r=>r.archived_at);
+      const due=cards.filter(r=>r.due_on&&r.due_on<=day),archive=cards.filter(r=>r.archived_at);
       el('h3','نوبت مرور · '+number(due.length),list);
       if(!due.length)el('p','برای امروز کارتی در نوبت مرور نیست.',list);
       function card(row,parent){
@@ -85,7 +95,8 @@ export function practiceTools({db,q,el,btn,user,cats,pathName,show,view,back,hea
         }
         btn('درست بود / صحیح انجام دادم',actions,()=>review(true));btn('نیاز به تمرین دوباره',actions,()=>review(false));
       }
-      for(const [label,items] of [['مرورهای آینده',future],['آرشیو',archive]]){
+      const boxes=intervals.map((days,index)=>['خانهٔ '+number(index+1)+' · '+number(days)+' روز',cards.filter(row=>row.due_on&&row.stage===index+1)]);
+      for(const [label,items] of [...boxes,['آرشیو',archive]]){
         const section=el('details','',list);el('summary',label+' · '+number(items.length),section);
         for(const row of items)card(row,section);
       }
@@ -102,7 +113,7 @@ export function practiceTools({db,q,el,btn,user,cats,pathName,show,view,back,hea
       if(!area.isConnected||version!==generation)return;
       area.replaceChildren();const counts=new Map();
       for(const r of due)counts.set(r.category_id,(counts.get(r.category_id)||0)+1);
-      for(const c of cats())if(counts.has(c.id))btn('مرور امروز · '+pathName(c)+' · '+number(counts.get(c.id))+' کارت',area,()=>deck(c));
+      for(const c of cats())if(counts.has(c.id)&&eligible(c))btn('مرور امروز · '+pathName(c)+' · '+number(counts.get(c.id))+' کارت',area,()=>deck(c));
     }
     refreshDue=()=>draw().catch(e=>status(e.message));refreshDue();
   }
@@ -110,5 +121,5 @@ export function practiceTools({db,q,el,btn,user,cats,pathName,show,view,back,hea
   let lastDay=today();
   setInterval(()=>{const day=today();if(day!==lastDay){lastDay=day;refresh()}},60000);
   document.addEventListener('visibilitychange',refresh);
-  return {practice,home,goBack};
+  return {folderButton,home,goBack};
 }
