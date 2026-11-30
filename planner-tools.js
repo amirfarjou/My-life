@@ -1,4 +1,4 @@
-const tables = ['life_categories','life_goals','life_daily','life_daily_folders','life_links','life_leitner_cards'];
+const tables = ['life_categories','life_goals','life_daily','life_daily_folders','life_links','life_leitner_cards','life_garmin_workouts'];
 const dayNames = ['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'];
 const dayOrder = [6,0,1,2,3,4,5];
 const calendar = new Intl.DateTimeFormat('fa-IR', {weekday:'long',month:'long',day:'numeric'});
@@ -151,6 +151,7 @@ export async function unpack(file,owner){
   }
   if(position!==file.size)throw Error('اندازه پشتیبان نامعتبر است');
   if(!Object.hasOwn(archive.rows,'life_leitner_cards'))archive.rows.life_leitner_cards=[];
+  if(!Object.hasOwn(archive.rows,'life_garmin_workouts'))archive.rows.life_garmin_workouts=[];
   for(const table of tables){
     if(!Array.isArray(archive.rows[table]))throw Error('جدول پشتیبان ناقص است');
     for(const row of archive.rows[table]){
