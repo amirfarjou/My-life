@@ -23,7 +23,7 @@ export function practiceTools({db,q,el,btn,user,cats,pathName,show,view,back,hea
     active.onBack();return true;
   }
   function eligible(c){
-    if(!c?.parent_id)return false;
+    if(!c?.parent_id||c.name.trim().replace(/ي/g,'ی')!=='تمرین')return false;
     const seen=new Set();
     while(c.parent_id){
       if(seen.has(c.id))return false;
