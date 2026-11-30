@@ -3,8 +3,18 @@ const num=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:1});
 const dateTitle=day=>persianDate.format(new Date(day+'T12:00:00Z'));
 const clean=s=>s.normalize('NFKC').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]/g,'').replace(/(?:\(بازیابی\))+$/,'');
 
+export const strengthPath=path=>path.split(' ← ').map(clean).join('/')==='ورزش/بدنسازی/تمرین';
+export function renderSessions(dates,sessions,el){
+    const duration=sessions.reduce((sum,r)=>sum+(r.duration||0),0);
+    el('p',num.format(sessions.length)+' جلسه'+(sessions.every(r=>r.duration!=null)?' · مجموع زمان '+num.format(duration/60)+' دقیقه':''),dates);
+    for(const r of [...sessions].sort((a,b)=>a.time.localeCompare(b.time))){
+      const card=el('section','',dates);el('h4',r.title+' · '+r.time,card);
+      const fields=[['مدت',r.duration==null?null:r.duration/60,'دقیقه'],['انرژی',r.calories,'کیلوکالری'],['ضربان متوسط',r.averageHR,'ضربه در دقیقه'],['بیشترین ضربان',r.maxHR,'ضربه در دقیقه'],['ست',r.totalSets,''],['تکرار',r.totalReps,''],['مسافت',r.distance>0?r.distance/1000:null,'کیلومتر']];
+      for(const [label,value,unit] of fields)if(value!=null)el('p',label+' · '+num.format(value)+' '+unit,card);
+    }
+}
 export function addGarmin(parent,category,path,db,owner,el){
-  if(path.split(' ← ').map(clean).join('/')!=='ورزش/بدنسازی/تمرین')return;
+  if(!strengthPath(path))return;
   function button(label,parent,fn){
     const b=el('button',label,parent);b.type='button';b.onclick=fn;return b;
   }
@@ -45,14 +55,7 @@ export function addGarmin(parent,category,path,db,owner,el){
       if(!history.size)el('p','هنوز تمرین قدرتی ذخیره نشده است.',dates);return;
     }
     button('بازگشت به تاریخ‌ها',dates,()=>{selected=null;draw()});
-    const sessions=history.get(selected)||[];
-    const duration=sessions.reduce((sum,r)=>sum+(r.duration||0),0);
-    el('p',num.format(sessions.length)+' جلسه'+(sessions.every(r=>r.duration!=null)?' · مجموع زمان '+num.format(duration/60)+' دقیقه':''),dates);
-    for(const r of [...sessions].sort((a,b)=>a.time.localeCompare(b.time))){
-      const card=el('section','',dates);el('h4',r.title+' · '+r.time,card);
-      const fields=[['مدت',r.duration==null?null:r.duration/60,'دقیقه'],['انرژی',r.calories,'کیلوکالری'],['ضربان متوسط',r.averageHR,'ضربه در دقیقه'],['بیشترین ضربان',r.maxHR,'ضربه در دقیقه'],['ست',r.totalSets,''],['تکرار',r.totalReps,''],['مسافت',r.distance>0?r.distance/1000:null,'کیلومتر']];
-      for(const [label,value,unit] of fields)if(value!=null)el('p',label+' · '+num.format(value)+' '+unit,card);
-    }
+    renderSessions(dates,history.get(selected)||[],el);
   }
   async function sync(action,period){
     if(busy)return;
@@ -64,7 +67,7 @@ export function addGarmin(parent,category,path,db,owner,el){
       if(error){const info=await error.context?.json?.().catch(()=>null);throw Error(info?.error||'اتصال به گارمین ممکن نشد.')}
       key.value='';
       if(!data.connected){settings.open=true;message.textContent=action==='disconnect'?'اتصال قطع شد.':'برای دریافت از ساعت، حساب گارمین را وصل کن.';}
-      else {await read();settings.open=false;message.textContent=data.count?'':'در این بازه تمرین قدرتی از گارمین دریافت نشد.';}
+      else {await read();parent.dispatchEvent(new CustomEvent('strength-sync'));settings.open=false;message.textContent=data.count?'':'در این بازه تمرین قدرتی از گارمین دریافت نشد.';}
     }catch(e){message.textContent=e.message;settings.open=true;}
     finally{controls.disabled=false;busy=false}
   }
