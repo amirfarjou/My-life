@@ -9,10 +9,10 @@ export function addGarmin(parent,category,path,db,owner,el){
     const b=el('button',label,parent);b.type='button';b.onclick=fn;return b;
   }
   const dialog=el('dialog','',parent);dialog.className='garmin-dialog';dialog.dir='rtl';
-  dialog.setAttribute('aria-label','آنالیز تمرین گارمین');
+  dialog.setAttribute('aria-label','خلاصهٔ تمرین‌های قدرتی');
   const bar=el('header','',dialog);
   button('بستن',bar,()=>dialog.close());
-  const title=el('h3','آنالیز تمرین گارمین',bar);
+  const title=el('h3','خلاصهٔ تمرین‌های قدرتی',bar);
   const message=el('small','',dialog);message.setAttribute('role','status');
   const dates=el('div','',dialog);
   const settings=el('details','',dialog);el('summary','اتصال و همگام‌سازی گارمین',settings);
@@ -31,7 +31,7 @@ export function addGarmin(parent,category,path,db,owner,el){
   async function read(){
     const map=new Map();
     for(let start=0;;start+=200){
-      const {data,error}=await db.from('life_garmin_workouts').select('activity_id,workout_day,summary').eq('user_id',owner).eq('category_id',category).order('workout_day',{ascending:false}).order('activity_id').range(start,start+199);
+      const {data,error}=await db.from('life_garmin_workouts').select('activity_id,workout_day,summary').eq('user_id',owner).eq('category_id',category).eq('summary->>activityType','strength_training').order('workout_day',{ascending:false}).order('activity_id').range(start,start+199);
       if(error)throw Error('خواندن تمرین‌های ذخیره‌شده ممکن نشد.');
       for(const r of data){if(!map.has(r.workout_day))map.set(r.workout_day,[]);map.get(r.workout_day).push(r.summary)}
       if(data.length<200)break;
@@ -39,10 +39,10 @@ export function addGarmin(parent,category,path,db,owner,el){
     history=map;draw();
   }
   function draw(){
-    dates.replaceChildren();settings.hidden=!!selected;title.textContent=selected?dateTitle(selected):'آنالیز تمرین گارمین';
+    dates.replaceChildren();settings.hidden=!!selected;title.textContent=selected?dateTitle(selected):'خلاصهٔ تمرین‌های قدرتی';
     if(!selected){
       for(const day of history.keys())button(dateTitle(day),dates,()=>{selected=day;draw()}).className='garmin-day';
-      if(!history.size)el('p','هنوز تمرینی ذخیره نشده است.',dates);return;
+      if(!history.size)el('p','هنوز تمرین قدرتی ذخیره نشده است.',dates);return;
     }
     button('بازگشت به تاریخ‌ها',dates,()=>{selected=null;draw()});
     const sessions=history.get(selected)||[];
@@ -64,7 +64,7 @@ export function addGarmin(parent,category,path,db,owner,el){
       if(error){const info=await error.context?.json?.().catch(()=>null);throw Error(info?.error||'اتصال به گارمین ممکن نشد.')}
       key.value='';
       if(!data.connected){settings.open=true;message.textContent=action==='disconnect'?'اتصال قطع شد.':'برای دریافت از ساعت، حساب گارمین را وصل کن.';}
-      else {await read();settings.open=false;message.textContent=data.count?'':'در بازهٔ انتخابی تمرینی از گارمین دریافت نشد.';}
+      else {await read();settings.open=false;message.textContent=data.count?'':'در این بازه تمرین قدرتی از گارمین دریافت نشد.';}
     }catch(e){message.textContent=e.message;settings.open=true;}
     finally{controls.disabled=false;busy=false}
   }
