@@ -3,12 +3,12 @@ const num=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:1});
 const dateTitle=day=>persianDate.format(new Date(day+'T12:00:00Z'));
 const clean=s=>s.normalize('NFKC').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]/g,'').replace(/(?:\(بازیابی\))+$/,'');
 
-export function addGarmin(form,category,path,db,owner,el){
+export function addGarmin(parent,category,path,db,owner,el){
   if(path.split(' ← ').map(clean).join('/')!=='ورزش/بدنسازی/تمرین')return;
   function button(label,parent,fn){
     const b=el('button',label,parent);b.type='button';b.onclick=fn;return b;
   }
-  const dialog=el('dialog','',form);dialog.className='garmin-dialog';dialog.dir='rtl';
+  const dialog=el('dialog','',parent);dialog.className='garmin-dialog';dialog.dir='rtl';
   dialog.setAttribute('aria-label','آنالیز تمرین گارمین');
   const bar=el('header','',dialog);
   button('بستن',bar,()=>dialog.close());
@@ -69,5 +69,5 @@ export function addGarmin(form,category,path,db,owner,el){
     finally{controls.disabled=false;busy=false}
   }
   dialog.addEventListener('close',()=>{key.value=''});
-  button('آنالیز تمرین از ساعت هوشمند',form,()=>{selected=null;draw();dialog.showModal();sync('sync')});
+  button('آنالیز ساعت',parent,()=>{selected=null;draw();dialog.showModal();sync('sync')});
 }
