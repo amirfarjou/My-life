@@ -19,7 +19,9 @@
 .file-picker details{margin:10px 4px}.file-picker summary{cursor:pointer;color:#ead4a9;padding:8px 0}.file-picker details small{display:block;margin:6px 0}.training-paper{background:white;color:#202020}
 .note-paper-scroll:not(.typing):not(.paper-scrolling){overflow-y:hidden;touch-action:none;overflow-anchor:none}
 .note-paper-scroll.typing,.note-paper-scroll.paper-scrolling,.note-paper-scroll.paper-scrolling canvas{touch-action:pan-y}
-.training-paper .training-text{display:block;box-sizing:border-box;background:white;color:#202020;border:0;border-radius:0;outline:0;margin:0;padding:16px;width:100%;max-width:100%;resize:none;overflow:hidden;direction:rtl}.training-paper.typing canvas{pointer-events:none}.training-report{margin:12px 0}.note-editor:has(.training-paper) button[aria-pressed=true]{border-color:#d5b77c}.subject-layout section:has(.training-paper) summary,.subject-layout section:has(.note-title) summary{cursor:pointer}</style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script type="module">
+.training-paper .training-text{display:block;box-sizing:border-box;background:white;color:#202020;border:0;border-radius:0;outline:0;margin:0;padding:16px;width:100%;max-width:100%;resize:none;overflow:hidden;direction:rtl}.training-paper.typing canvas{pointer-events:none}.training-report{margin:12px 0}.note-editor:has(.training-paper) button[aria-pressed=true]{border-color:#d5b77c}.subject-layout section:has(.training-paper) summary,.subject-layout section:has(.note-title) summary{cursor:pointer}#heading .folder-name-pencil{display:inline-grid;place-items:center;vertical-align:middle;width:40px;height:40px;min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;color:#d5b77c;font-size:16px;line-height:1}
+#heading .folder-name-pencil:focus-visible{outline:2px solid currentColor}
+</style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script type="module">
 import {practiceTools} from './leitner.js?v=practice-only';
 import {addGarmin,strengthPath} from './garmin-notes.js?v=training-days';
 import {trainingBook,trainingToday} from './training-notebook.js';
@@ -50,7 +52,10 @@ let content=el('div','',layout);
 const menu=el('div','',content);menu.className='daily-section-menu';
 for(const child of cats.filter(row=>row.parent_id===c.id))btn(name(child),menu,()=>show(child));
 const add=btn('＋ افزودن زیرپوشه',menu,()=>addSubfolder(c,add));add.className='daily-add-folder';
-const rename=btn('تغییر نام پوشه',menu,async()=>{
+const folderHeading=$('heading');
+folderHeading.replaceChildren();
+const folderLabel=el('span',pathName(c),folderHeading);
+const rename=btn('✎',folderHeading,async()=>{
   const title=prompt('نام جدید پوشه',name(c))?.trim();
   if(!title||title===name(c))return;
   rename.disabled=true;
@@ -63,14 +68,17 @@ const rename=btn('تغییر نام پوشه',menu,async()=>{
     c.display_name=saved.display_name;
     const cached=cats.find(row=>row.id===c.id);
     if(cached)cached.display_name=saved.display_name;
-    if(menu.isConnected){
-      $('heading').textContent=pathName(c);
+    if(folderLabel.isConnected){
+      folderLabel.textContent=pathName(c);
       const noteHeading=content.querySelector('[data-folder-note-heading]');
       if(noteHeading)noteHeading.textContent='یادداشت‌های '+name(c);
       status('نام پوشه ذخیره شد');
     }
   }finally{rename.disabled=false}
 });
+rename.className='folder-name-pencil';
+rename.title='تغییر نام پوشه';
+rename.setAttribute('aria-label',rename.title);
 practice.folderButton(c,content);addGarmin(content,c.id,pathName(c,folderRole),db,user.id,el);editor(content,c,noteId,subject).catch(e=>status(e.message))}async function editor(v,c,noteId=null,subject=false){const training=strengthPath(pathName(c,folderRole));let s=el('section','',v);const noteHeading=el('h3',training?'دفتر تمرین':subject?'یادداشت‌های '+name(c):'یادداشت‌ها',s);if(subject&&!training)noteHeading.dataset.folderNoteHeading='';let list=el('div','',s),form=el('div','',s);form.className='note-editor';const notes=new Map(),buttons=new Map();
 let currentId=null,finish=null,switching=false,editingDay=null;
 const book=training?trainingBook({list,notes,select,el,btn,db,owner:user.id,category:c.id,host:v}):null;
