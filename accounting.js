@@ -227,7 +227,8 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
         }finally{remove.disabled=false}
       });
     }
-    btn('بستن',form,closeForm);desc.focus();
+    if(book)btn('بستن',form,closeForm);
+    desc.focus();
   }
   function draw(){
     report.replaceChildren();const inbox=entries.filter(r=>!r.posted);
