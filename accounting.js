@@ -19,7 +19,7 @@ const keyOfDay=d=>new Intl.DateTimeFormat('fa-IR',{month:'long',year:'numeric',t
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const money=n=>BigInt(n).toLocaleString('fa-IR')+' ریال';
 
-export function accounting(host,{db,owner,el,btn,q,status}){
+export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   const area=el('section','',host);area.className='account-book';
   el('h3','دفتر حسابداری',area);
   const nav=el('div','',area),folders=el('div','',area),body=el('div','',area);
@@ -59,7 +59,7 @@ export function accounting(host,{db,owner,el,btn,q,status}){
     const pane=el('div','',body);
     renderBook(pane,next,record);
   }
-  open(null);
+  open(initialLedger);
   function renderBook(pane,book,record){
   const overview=book==='work';
   el('h4',overview?'گزارش همهٔ پوشه‌های کاری':book?'دفتر کاری · '+books.get(book):'دفتر شخصی',pane);
