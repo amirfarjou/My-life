@@ -1,3 +1,4 @@
+import {parts,convert} from './planner-tools.js?v=garmin-1';
 const rules=[
   ['خرید سوپرمارکت',/سوپر|بقال|خواربار|مواد غذایی|فروشگاه زنجیره/],
   ['کافه و رستوران',/کافه|قهوه|رستوران|فست فود|پیتزا|ناهار|شام/],
@@ -70,7 +71,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   const overview=book==='all-work';
   el('h4',overview?'گزارش همهٔ پوشه‌های کاری':book?'دفتر کاری · '+books.get(book):'دفتر شخصی',pane);
   const controls=el('div','',pane),form=el('div','',pane),report=el('div','',pane);
-  let entries=[],version=0,month=keyOfDay(today());
+  let reportsOpen=false,entries=[],version=0,month=keyOfDay(today());
   const customCategories=new Set();
   function categoryNames(){
     return new Set([...(book?[]:rules.map(r=>r[0])),...customCategories,...entries.filter(r=>book||r.direction!=='in').map(r=>r.category).filter(Boolean),'سایر']);
@@ -81,19 +82,19 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     options.replaceChildren();
     for(const name of categoryNames())el('option','',options).value=name;
   }
-  const addCategory=btn('＋ افزودن سرفصل',controls,async()=>{
+  function categoryAction(parent,onChoose){const addCategory=btn('＋ افزودن سرفصل',parent,async()=>{
     const name=prompt('نام سرفصل جدید')?.trim();
     if(!name)return;
     if(name.length>100)throw Error('نام سرفصل باید حداکثر ۱۰۰ نویسه باشد.');
-    if(categoryNames().has(name)){status('این سرفصل در فهرست موجود است');return}
+    if(categoryNames().has(name)){onChoose(name);status('این سرفصل در فهرست موجود است');return}
     addCategory.disabled=true;
     try{
       const {error}=await db.from(book?'life_work_categories':'life_money_categories').insert(book?{user_id:owner,book_id:book,name}:{user_id:owner,name});
       if(error&&error.code!=='23505')throw Error(error.message);
-      customCategories.add(name);refreshOptions();
+      customCategories.add(name);refreshOptions();onChoose(name);
       status(error?'این سرفصل در فهرست موجود است':'سرفصل «'+name+'» ذخیره شد');
     }finally{addCategory.disabled=false}
-  });
+  });return addCategory}
   async function loadCategories(){
     for(let start=0;;start+=300){
       let query=db.from(book?'life_work_categories':'life_money_categories').select('name').eq('user_id',owner);
@@ -105,9 +106,9 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     }
   }
   if(!overview)loadCategories().catch(e=>status(e.message));
-  addCategory.hidden=overview;
+
   if(!overview)btn('＋ تراکنش دستی',controls,()=>edit(null));
-  btn('به‌روزرسانی تراکنش‌ها',controls,load);
+  btn('به‌روزرسانی تراکنش‌ها',controls,async()=>{await db.refreshFromServer?.();await load()});
   const settings=el('details','',pane);settings.hidden=book!==null;
   el('summary','اتصال پیامک بانک اقتصادنوین · سامسونگ',settings);
   el('p','شماره حساب را مطابق پیامک تراکنش وارد کن. تراکنش‌های این حساب فقط در دفتر شخصی ثبت می‌شوند.',settings);
@@ -157,7 +158,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     const draftId=original.id;form.dataset.editing='true';
     const closeForm=()=>{form.replaceChildren();delete form.dataset.editing};
     el('h4',row?.posted?'ویرایش تراکنش':row?'شرح و بررسی تراکنش':'تراکنش جدید',form);
-    const date=field(form,'تاریخ تراکنش');date.type='date';date.value=original.entry_day;
+    const date=field(form,'تاریخ شمسی (سال/ماه/روز)');date.dir='ltr';date.placeholder='۱۴۰۵/۰۹/۱۱';date.value=parts(new Date(original.entry_day+'T12:00:00')).map(x=>x.toLocaleString('fa-IR',{useGrouping:false})).join('/');
     const direction=field(form,'نوع گردش','select');
     for(const [v,t] of [['','انتخاب نوع'],['out','برداشت'],['in','واریز']])el('option',t,direction).value=v;
     direction.value=original.direction||'';
@@ -173,9 +174,11 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     const addSource=el('option','＋ منبع جدید',source);
     source.value=original.funding_source||'';
     const newSource=field(form,'نام منبع جدید');
+    const categoryRow=el('div','',form);categoryRow.className='ledger-category-row';categoryRow.append(category.parentElement);
+    categoryAction(categoryRow,name=>{category.value=name;manual=true});
     function fieldsForDirection(){
       const income=!book&&direction.value==='in';
-      source.parentElement.hidden=!income;category.parentElement.hidden=income;
+      source.parentElement.hidden=!income;categoryRow.hidden=income;
       newSource.parentElement.hidden=!income||source.selectedOptions[0]!==addSource;
     }
     source.onchange=direction.onchange=fieldsForDirection;fieldsForDirection();
@@ -186,11 +189,13 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
       const value=digits(amount.value.trim()).replace(/[,٬،\s]/g,'');
       if(!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<1)throw Error('مبلغ ریالی معتبر وارد کن.');
       const income=!book&&direction.value==='in';
-      if(!date.value||!direction.value)throw Error('تاریخ و نوع گردش را تکمیل کن.');
+      const d=digits(date.value.trim()).match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+      const entryDay=d&&convert(+d[1],+d[2],+d[3]);
+      if(!entryDay||!direction.value)throw Error('تاریخ و نوع گردش را تکمیل کن.');
       const funding=source.selectedOptions[0]===addSource?newSource.value.trim():source.value;
       if(income&&!funding)throw Error('منبع تأمین واریز را انتخاب کن.');
       if(!income&&!category.value.trim())throw Error('سرفصل تراکنش را انتخاب کن.');
-      const data={book_id:book||null,entry_day:date.value,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:income?'':category.value.trim(),funding_source:income?funding:null,posted:true,updated_at:new Date().toISOString()};
+      const data={book_id:book||null,entry_day:entryDay,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:income?'':category.value.trim(),funding_source:income?funding:null,posted:true,updated_at:new Date().toISOString()};
       save.disabled=true;
       try{
         const table=db.from('life_money_entries');
@@ -216,14 +221,16 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   }
   function draw(){
     report.replaceChildren();const inbox=entries.filter(r=>!r.posted);
-    el('h4','در انتظار شرح · '+inbox.length.toLocaleString('fa-IR'),report);
+    const pendingBox=el('details','',report);el('summary','تراکنش‌های در انتظار بررسی · '+inbox.length.toLocaleString('fa-IR'),pendingBox);
     function line(r,parent=report){
       const day=new Date(r.entry_day+'T12:00:00Z').toLocaleDateString('fa-IR');
       const direction=r.direction==='in'?'واریز':r.direction==='out'?'برداشت':'نوع نامشخص';
       btn([day,direction,r.rial?money(r.rial):'مبلغ نیاز به بررسی',r.description,r.posted?groupName(r):r.category,r.posted?'ویرایش':''].filter(Boolean).join(' · '),parent,()=>overview?open(r.book_id,r):edit(r)).className='money-line';
     }
-    for(const row of inbox)line(row);
-    el('h4','دفتر و گزارش به تفکیک سرفصل',report);const months=field(report,'بازهٔ گزارش','select');
+    for(const row of inbox)line(row,pendingBox);
+    const toggle=btn('گزارش‌گیری',report,()=>{reportsOpen=!reportsOpen;draw()});toggle.setAttribute('aria-expanded',String(reportsOpen));
+    if(!reportsOpen)return;
+    const months=field(report,'بازهٔ گزارش','select');
     el('option','کلی · همهٔ ماه‌ها',months).value='all';
     const posted=entries.filter(r=>r.posted);
     for(const m of new Set([keyOfDay(today()),...(month==='all'?[]:[month]),...posted.map(r=>keyOfDay(r.entry_day))]))el('option',m,months).value=m;
