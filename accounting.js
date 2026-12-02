@@ -73,7 +73,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   let entries=[],version=0,month=keyOfDay(today());
   const customCategories=new Set();
   function categoryNames(){
-    return new Set([...(book?[]:rules.map(r=>r[0])),...customCategories,...entries.map(r=>r.category).filter(Boolean),'سایر']);
+    return new Set([...(book?[]:rules.map(r=>r[0])),...customCategories,...entries.filter(r=>book||r.direction!=='in').map(r=>r.category).filter(Boolean),'سایر']);
   }
   function refreshOptions(){
     const options=form.querySelector('datalist');
@@ -146,12 +146,17 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   function field(parent,label,tag='input'){
     const wrapper=el('label',label,parent);return el(tag,'',wrapper);
   }
+  function personalIncome(row){return row.book_id==null&&row.direction==='in'}
+  function groupName(row){
+    if(personalIncome(row))return row.funding_source?'منبع تأمین · '+row.funding_source:'منبع تعیین‌نشده'+(row.category?' · '+row.category:'');
+    return row.category;
+  }
   function edit(row){
     if(form.childElementCount&&!confirm('ویرایش فعلی بسته شود؟'))return;
     form.replaceChildren();const original=row||{id:crypto.randomUUID(),entry_day:today()};
     const draftId=original.id;form.dataset.editing='true';
     const closeForm=()=>{form.replaceChildren();delete form.dataset.editing};
-    el('h4',row?'شرح و بررسی تراکنش':'تراکنش جدید',form);
+    el('h4',row?.posted?'ویرایش تراکنش':row?'شرح و بررسی تراکنش':'تراکنش جدید',form);
     const date=field(form,'تاریخ تراکنش');date.type='date';date.value=original.entry_day;
     const direction=field(form,'نوع گردش','select');
     for(const [v,t] of [['','انتخاب نوع'],['out','برداشت'],['in','واریز']])el('option',t,direction).value=v;
@@ -162,14 +167,30 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     const category=field(form,'سرفصل');category.value=original.category||'';
     const options=el('datalist','',form);options.id='money-categories-'+draftId;category.setAttribute('list',options.id);
     refreshOptions();
+    const source=field(form,'منبع تأمین','select');
+    el('option','انتخاب منبع تأمین',source).value='';
+    for(const n of new Set(['آژیراک',original.funding_source,...entries.map(r=>r.funding_source)].filter(Boolean)))el('option',n,source).value=n;
+    const addSource=el('option','＋ منبع جدید',source);
+    source.value=original.funding_source||'';
+    const newSource=field(form,'نام منبع جدید');
+    function fieldsForDirection(){
+      const income=!book&&direction.value==='in';
+      source.parentElement.hidden=!income;category.parentElement.hidden=income;
+      newSource.parentElement.hidden=!income||source.selectedOptions[0]!==addSource;
+    }
+    source.onchange=direction.onchange=fieldsForDirection;fieldsForDirection();
     let manual=!!original.category&&original.category!==suggestion(original.description||'');
     category.oninput=()=>{manual=!!category.value.trim()};
     desc.oninput=()=>{if(!manual&&!book)category.value=suggestion(desc.value)};
     const save=btn('ثبت در دفتر',form,async()=>{
       const value=digits(amount.value.trim()).replace(/[,٬،\s]/g,'');
       if(!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<1)throw Error('مبلغ ریالی معتبر وارد کن.');
-      if(!date.value||!direction.value||!category.value.trim())throw Error('تاریخ، نوع گردش و سرفصل را تکمیل کن.');
-      const data={book_id:book||null,entry_day:date.value,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:category.value.trim(),posted:true,updated_at:new Date().toISOString()};
+      const income=!book&&direction.value==='in';
+      if(!date.value||!direction.value)throw Error('تاریخ و نوع گردش را تکمیل کن.');
+      const funding=source.selectedOptions[0]===addSource?newSource.value.trim():source.value;
+      if(income&&!funding)throw Error('منبع تأمین واریز را انتخاب کن.');
+      if(!income&&!category.value.trim())throw Error('سرفصل تراکنش را انتخاب کن.');
+      const data={book_id:book||null,entry_day:date.value,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:income?'':category.value.trim(),funding_source:income?funding:null,posted:true,updated_at:new Date().toISOString()};
       save.disabled=true;
       try{
         const table=db.from('life_money_entries');
@@ -178,6 +199,19 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
         closeForm();month=keyOfDay(data.entry_day);status('تراکنش ثبت شد');await load();
       }finally{save.disabled=false}
     });
+    if(row&&!row.fingerprint){
+      const remove=btn('حذف تراکنش دستی',form,async()=>{
+        if(!confirm('این تراکنش دستی از دفتر و گزارش‌ها حذف شود؟'))return;
+        remove.disabled=true;
+        try{
+          const stamp=new Date().toISOString();
+          await q(db.from('life_money_entries').update({deleted_at:stamp,updated_at:stamp})
+            .eq('user_id',owner).eq('id',row.id).eq('updated_at',row.updated_at)
+            .is('deleted_at',null).is('fingerprint',null).select('id').single());
+          closeForm();status('تراکنش دستی حذف شد');await load();
+        }finally{remove.disabled=false}
+      });
+    }
     btn('بستن',form,closeForm);desc.focus();
   }
   function draw(){
@@ -186,23 +220,24 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     function line(r,parent=report){
       const day=new Date(r.entry_day+'T12:00:00Z').toLocaleDateString('fa-IR');
       const direction=r.direction==='in'?'واریز':r.direction==='out'?'برداشت':'نوع نامشخص';
-      btn([day,direction,r.rial?money(r.rial):'مبلغ نیاز به بررسی',r.description,r.category].filter(Boolean).join(' · '),parent,()=>overview?open(r.book_id,r):edit(r)).className='money-line';
+      btn([day,direction,r.rial?money(r.rial):'مبلغ نیاز به بررسی',r.description,r.posted?groupName(r):r.category,r.posted?'ویرایش':''].filter(Boolean).join(' · '),parent,()=>overview?open(r.book_id,r):edit(r)).className='money-line';
     }
     for(const row of inbox)line(row);
-    el('h4','گزارش ماهانه به تفکیک سرفصل',report);const months=field(report,'ماه','select');
+    el('h4','دفتر و گزارش به تفکیک سرفصل',report);const months=field(report,'بازهٔ گزارش','select');
+    el('option','کلی · همهٔ ماه‌ها',months).value='all';
     const posted=entries.filter(r=>r.posted);
-    for(const m of new Set([keyOfDay(today()),month,...posted.map(r=>keyOfDay(r.entry_day))]))el('option',m,months).value=m;
+    for(const m of new Set([keyOfDay(today()),...(month==='all'?[]:[month]),...posted.map(r=>keyOfDay(r.entry_day))]))el('option',m,months).value=m;
     months.value=month;months.onchange=()=>{month=months.value;draw()};
-    const rows=posted.filter(r=>keyOfDay(r.entry_day)===month),groups=new Map();
+    const rows=posted.filter(r=>month==='all'||keyOfDay(r.entry_day)===month),groups=new Map();
     let income=0n,out=0n;
     for(const r of rows){
-      const amount=BigInt(r.rial),g=groups.get(r.category)||{income:0n,out:0n,rows:[]};
+      const name=groupName(r),amount=BigInt(r.rial),g=groups.get(name)||{income:0n,out:0n,rows:[]};
       if(r.direction==='in'){income+=amount;g.income+=amount}else{out+=amount;g.out+=amount}
-      g.rows.push(r);groups.set(r.category,g);
+      g.rows.push(r);groups.set(name,g);
     }
     const totals=(i,o)=>'واریز '+money(i)+' · برداشت '+money(o)+' · خالص '+money(i-o);
     el('p',totals(income,out),report);
-    if(!rows.length)el('p','برای این ماه تراکنش ثبت‌شده‌ای وجود ندارد.',report);
+    if(!rows.length)el('p','برای این بازه تراکنش ثبت‌شده‌ای وجود ندارد.',report);
     for(const [name,g] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'fa'))){
       const details=el('details','',report);
       el('summary',name+' · '+g.rows.length.toLocaleString('fa-IR')+' تراکنش · '+totals(g.income,g.out),details);
@@ -212,7 +247,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   async function load(){
     const id=++version,all=[];
     for(let start=0;;start+=300){
-      let query=db.from('life_money_entries').select('*').eq('user_id',owner);
+      let query=db.from('life_money_entries').select('*').eq('user_id',owner).is('deleted_at',null);
       query=overview?query.not('book_id','is',null):book?query.eq('book_id',book):query.is('book_id',null);
       const page=await q(query.order('entry_day',{ascending:false}).order('created_at',{ascending:false}).order('id').range(start,start+299));
       if(id!==version||!pane.isConnected)return;
