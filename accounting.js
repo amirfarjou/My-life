@@ -71,6 +71,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   const overview=book==='all-work';
   el('h4',overview?'گزارش همهٔ پوشه‌های کاری':book?'دفتر کاری · '+books.get(book):'دفتر شخصی',pane);
   const controls=el('div','',pane),form=el('div','',pane),report=el('div','',pane);
+  let rangeStart='',rangeEnd='',selectedGroup='';
   let reportsOpen=false,entries=[],version=0,month=keyOfDay(today());
   const customCategories=new Set();
   function categoryNames(){
@@ -211,7 +212,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
         const table=db.from('life_money_entries');
         if(row)await q(table.update(data).eq('id',row.id).eq('user_id',owner).eq('updated_at',row.updated_at).select('id').single());
         else await q(table.insert({...data,id:draftId,user_id:owner}).select('id').single());
-        closeForm();month=keyOfDay(data.entry_day);status('تراکنش ثبت شد');await load();
+        closeForm();if(month!=='range')month=keyOfDay(data.entry_day);status('تراکنش ثبت شد');await load();
       }finally{save.disabled=false}
     });
     if(row&&!row.fingerprint){
@@ -230,6 +231,36 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     if(book)btn('بستن',form,closeForm);
     desc.focus();
   }
+  function calendarField(parent,label,value,choose){
+    const box=el('details','',parent);
+    el('summary',label+' · '+(value?new Date(value+'T12:00:00').toLocaleDateString('fa-IR'):'انتخاب تاریخ'),box);
+    const panel=el('div','',box);
+    let cursor=new Date((value||today())+'T12:00:00Z');
+    function render(){
+      panel.replaceChildren();
+      const [year,month]=parts(cursor);
+      const first=new Date(convert(year,month,1)+'T12:00:00Z');
+      const nav=el('div','',panel);
+      nav.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:.4rem';
+      btn('ماه قبل',nav,()=>{cursor=new Date(first);cursor.setUTCDate(cursor.getUTCDate()-1);render()});
+      el('strong',keyOfDay(first.toISOString().slice(0,10)),nav);
+      btn('ماه بعد',nav,()=>{cursor=new Date(first);cursor.setUTCDate(cursor.getUTCDate()+31);render()});
+      const grid=el('div','',panel);grid.dir='rtl';
+      grid.style.cssText='display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center;max-width:26rem';
+      for(const day of ['ش','ی','د','س','چ','پ','ج'])el('span',day,grid);
+      for(let i=0;i<(first.getUTCDay()+1)%7;i++)el('span','',grid);
+      const day=new Date(first);
+      for(let n=1;parts(day)[1]===month;n++,day.setUTCDate(day.getUTCDate()+1)){
+        const iso=day.toISOString().slice(0,10);
+        const button=btn(n.toLocaleString('fa-IR'),grid,()=>choose(iso));
+        button.style.padding='.45rem 0';
+        button.setAttribute('aria-label',label+' '+day.toLocaleDateString('fa-IR'));
+        button.setAttribute('aria-pressed',String(iso===value));
+      }
+      if(value)btn('پاک کردن تاریخ',panel,()=>choose(''));
+    }
+    box.ontoggle=()=>{if(box.open)render()};
+  }
   function draw(){
     report.replaceChildren();const inbox=entries.filter(r=>!r.posted);
     const pendingBox=el('details','',report);el('summary','تراکنش‌های در انتظار بررسی · '+inbox.length.toLocaleString('fa-IR'),pendingBox);
@@ -244,9 +275,27 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     const months=field(report,'بازهٔ گزارش','select');
     el('option','کلی · همهٔ ماه‌ها',months).value='all';
     const posted=entries.filter(r=>r.posted);
-    for(const m of new Set([keyOfDay(today()),...(month==='all'?[]:[month]),...posted.map(r=>keyOfDay(r.entry_day))]))el('option',m,months).value=m;
+    for(const m of new Set([keyOfDay(today()),...(['all','range'].includes(month)?[]:[month]),...posted.map(r=>keyOfDay(r.entry_day))]))el('option',m,months).value=m;
+    el('option','بازهٔ دلخواه',months).value='range';
     months.value=month;months.onchange=()=>{month=months.value;draw()};
-    const rows=posted.filter(r=>month==='all'||keyOfDay(r.entry_day)===month),groups=new Map();
+    if(month==='range'){
+      calendarField(report,'از تاریخ',rangeStart,value=>{rangeStart=value;draw()});
+      calendarField(report,'تا تاریخ',rangeEnd,value=>{rangeEnd=value;draw()});
+    }
+    const subjects=field(report,'سرفصل گزارش','select');
+    el('option','همهٔ سرفصل‌ها',subjects).value='';
+    const names=new Set([...categoryNames(),...posted.map(groupName),selectedGroup].filter(Boolean));
+    for(const name of [...names].sort((a,b)=>a.localeCompare(b,'fa')))el('option',name,subjects).value=name;
+    subjects.value=selectedGroup;
+    subjects.onchange=()=>{selectedGroup=subjects.value;draw()};
+    if(month==='range'&&rangeStart&&rangeEnd&&rangeStart>rangeEnd){
+      el('p','تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.',report);return;
+    }
+    const rows=posted.filter(row=>{
+      if(selectedGroup&&groupName(row)!==selectedGroup)return false;
+      if(month==='range')return (!rangeStart||row.entry_day>=rangeStart)&&(!rangeEnd||row.entry_day<=rangeEnd);
+      return month==='all'||keyOfDay(row.entry_day)===month;
+    }),groups=new Map();
     let income=0n,out=0n;
     for(const r of rows){
       const name=groupName(r),amount=BigInt(r.rial),g=groups.get(name)||{income:0n,out:0n,rows:[]};
@@ -254,8 +303,8 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
       g.rows.push(r);groups.set(name,g);
     }
     const totals=(i,o)=>'واریز '+money(i)+' · برداشت '+money(o)+' · خالص '+money(i-o);
-    el('p',totals(income,out),report);
-    if(!rows.length)el('p','برای این بازه تراکنش ثبت‌شده‌ای وجود ندارد.',report);
+    el('p','جمع گزارش · '+rows.length.toLocaleString('fa-IR')+' تراکنش · '+totals(income,out),report);
+    if(!rows.length)el('p','برای این انتخاب تراکنش ثبت‌شده‌ای وجود ندارد.',report);
     for(const [name,g] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'fa'))){
       const details=el('details','',report);
       el('summary',name+' · '+g.rows.length.toLocaleString('fa-IR')+' تراکنش · '+totals(g.income,g.out),details);
