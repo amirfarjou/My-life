@@ -86,7 +86,8 @@ export function deviceData(remote,notify){
         if(!authorized(user))return;
         if((await req(s('queue').index('owner').count(user)))||stamp!==(await req(s('mirror').get([user,'$writes']))||0))return;
         await req(s('mirror').put(all,[user,tab]));
-      });
+        return true;
+      }).then(changed=>{if(changed&&tab==='life_money_entries'&&authorized(user))window.dispatchEvent(new Event('life-money-refreshed'))});
     }
   }
   
