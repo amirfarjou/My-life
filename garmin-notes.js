@@ -65,6 +65,7 @@ export function addGarmin(parent,category,path,db,owner,el){
       const body={category,action};if(period)body.month=period;if(action==='connect')body.key=key.value.trim();
       const {data,error}=await db.functions.invoke('garmin-workouts',{body});
       if(error){const info=await error.context?.json?.().catch(()=>null);throw Error(info?.error||'اتصال به گارمین ممکن نشد.')}
+      if(data?.queued){message.textContent='گزارش ذخیره‌شده نمایش داده می‌شود؛ دریافت جدید بعد از اتصال انجام می‌شود.';return}
       key.value='';
       if(!data.connected){settings.open=true;message.textContent=action==='disconnect'?'اتصال قطع شد.':'برای دریافت از ساعت، حساب گارمین را وصل کن.';}
       else {await read();parent.dispatchEvent(new CustomEvent('strength-sync'));settings.open=false;message.textContent=data.count?'':'در این بازه تمرین قدرتی از گارمین دریافت نشد.';}
