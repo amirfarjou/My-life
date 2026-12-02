@@ -163,6 +163,16 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     for(const [v,t] of [['','انتخاب نوع'],['out','برداشت'],['in','واریز']])el('option',t,direction).value=v;
     direction.value=original.direction||'';
     const amount=field(form,'مبلغ (ریال)');amount.inputMode='numeric';amount.value=original.rial??'';
+    const pendingBank=!!original.fingerprint&&!original.posted;
+    if(pendingBank&&original.rial==null){
+      btn('خواندن مبلغ از پیامک قبلی',form,async()=>{
+        const message=prompt('متن کامل همان پیامک تراکنش را از برنامهٔ پیامک گوشی کپی کن.');
+        if(!message)return;
+        const value=await q(db.rpc('life_read_saved_sms_amount',{entry:original.id,message}));
+        if(!value)throw Error('مبلغ و واحد پول این پیامک قابل تشخیص نیست.');
+        amount.value=String(value);desc.focus();
+      });
+    }
     const desc=field(form,'شرح');desc.value=original.description||'';desc.placeholder='مثلاً خرید سوپرمارکت محله';
     if(original.fingerprint)el('small','اقتصادنوین · دفتر شخصی',form);
     const category=field(form,'سرفصل');category.value=original.category||'';
@@ -172,7 +182,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     el('option','انتخاب منبع تأمین',source).value='';
     for(const n of new Set(['آژیراک',original.funding_source,...entries.map(r=>r.funding_source)].filter(Boolean)))el('option',n,source).value=n;
     const addSource=el('option','＋ منبع جدید',source);
-    source.value=original.funding_source||'';
+    source.value=original.funding_source||(pendingBank&&original.direction==='in'&&source.options.length===3?'آژیراک':'');
     const newSource=field(form,'نام منبع جدید');
     const categoryRow=el('div','',form);categoryRow.className='ledger-category-row';categoryRow.append(category.parentElement);
     categoryAction(categoryRow,name=>{category.value=name;manual=true});
@@ -184,7 +194,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     source.onchange=direction.onchange=fieldsForDirection;fieldsForDirection();
     let manual=!!original.category&&original.category!==suggestion(original.description||'');
     category.oninput=()=>{manual=!!category.value.trim()};
-    desc.oninput=()=>{if(!manual&&!book)category.value=suggestion(desc.value)};
+    desc.oninput=()=>{if(!manual&&!book)category.value=suggestion(desc.value)||(pendingBank&&desc.value.trim()?'سایر':'')};
     const save=btn('ثبت در دفتر',form,async()=>{
       const value=digits(amount.value.trim()).replace(/[,٬،\s]/g,'');
       if(!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<1)throw Error('مبلغ ریالی معتبر وارد کن.');
