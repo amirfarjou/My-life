@@ -11,7 +11,7 @@
 .home-tools,.home-grid{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .home-tools button{font-size:15px;border-color:#49423a;padding:8px}
 .home-dashboard>div:empty{display:none}
-.home-account{background:#1e3530;color:#d0e9dc;border-color:#46685e;text-align:start;padding-inline:20px;font-weight:700}
+.home-accounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.home-accounts button{width:100%;text-align:center}.home-account{background:#1e3530;color:#d0e9dc;border-color:#46685e;text-align:start;padding-inline:20px;font-weight:700}
 .home-folders{padding:16px;border-color:#474137}.home-folders header{margin-bottom:12px;gap:10px}.home-folders h3{margin:0}
 .home-folders header button{font-size:14px;color:#e8d4a9;background:transparent;border-color:#534a3b}
 .home-grid button{min-height:60px;text-align:start;padding-inline:16px;overflow-wrap:anywhere}.home-dashboard button:active{filter:brightness(1.12)}
@@ -32,7 +32,7 @@
 .daily-section-menu button.all-activities-done{border-color:#bf6471}
 .account-book label{display:block;margin-block:8px}.account-book label input,.account-book label select{display:block;box-sizing:border-box;width:min(100%,36rem);max-width:100%}.account-book .money-line{display:block;width:100%;max-width:100%;text-align:start;margin:5px 0}.account-book summary{cursor:pointer;padding:10px 0}.account-book li{margin-block:8px}
 </style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script type="module">
-import {accounting} from './accounting.js';
+import {accounting} from './accounting.js?v=home-ledgers';
 import {practiceTools} from './leitner.js?v=practice-only';
 import {addGarmin,strengthPath} from './garmin-notes.js?v=training-days';
 import {trainingBook,trainingToday} from './training-notebook.js';
@@ -79,17 +79,21 @@ function homeDashboard(view){
   btn('برنامه هفتگی',tools,()=>features.week());btn('جست‌وجو',tools,features.search);btn('پشتیبان و بازیابی',tools,features.backup);
   practice.home(dashboard);
   const roots=cats.filter(x=>!x.parent_id),accounting=x=>folderRole(x).trim().replace(/(?: \(بازیابی\))+$/,'')==='حسابداری';
-  for(const x of roots.filter(accounting))folderTile(x,dashboard).className='home-account';
+  for(const x of roots.filter(accounting)){
+    const accounts=el('div','',dashboard);accounts.className='home-accounts';
+    btn(name(x)+' شخصی',accounts,()=>show(x,null,null)).className='home-account';
+    btn(name(x)+' کاری',accounts,()=>show(x,null,'work')).className='home-account';
+  }
   const group=el('section','',dashboard);group.className='home-folders';
   const bar=el('header','',group);el('h3','پوشه‌ها',bar);btn('＋ افزودن پوشه',bar,()=>$('add').click());
   const grid=el('div','',group);grid.className='home-grid';
   for(const x of roots.filter(x=>!accounting(x)))folderTile(x,grid);
 }
-function show(c=null,noteId=null){current=c;$('back').hidden=!c;$('add').hidden=!!c;$('heading').textContent=c?pathName(c):'صفحه اصلی';let v=$('view');v.replaceChildren();if(!c){homeDashboard(v);return}let root=c,seen=new Set();while(root.parent_id&&!seen.has(root.id)){seen.add(root.id);let p=cats.find(x=>x.id===root.parent_id);if(!p)break;root=p}const addSubfolder=async(x,add)=>{let n=prompt('نام پوشه جدید زیر '+name(x));if(!n?.trim())return;add.disabled=true;try{await q(db.from('life_categories').insert({name:n.trim(),parent_id:x.id,user_id:user.id}));await load();show(cats.find(z=>z.id===c.id)||c)}finally{add.disabled=false}};
+function show(c=null,noteId=null,initialLedger=null){current=c;$('back').hidden=!c;$('add').hidden=!!c;$('heading').textContent=c?pathName(c):'صفحه اصلی';let v=$('view');v.replaceChildren();if(!c){homeDashboard(v);return}let root=c,seen=new Set();while(root.parent_id&&!seen.has(root.id)){seen.add(root.id);let p=cats.find(x=>x.id===root.parent_id);if(!p)break;root=p}const addSubfolder=async(x,add)=>{let n=prompt('نام پوشه جدید زیر '+name(x));if(!n?.trim())return;add.disabled=true;try{await q(db.from('life_categories').insert({name:n.trim(),parent_id:x.id,user_id:user.id}));await load();show(cats.find(z=>z.id===c.id)||c)}finally{add.disabled=false}};
 const subject=['هنر','کار','ورزش','علم','تجارب'].includes(folderRole(root).trim().replace(/(?: \(بازیابی\))+$/,''));
 let layout=el('div','',v);layout.className='subject-layout';
 let content=el('div','',layout);
-if(!c.parent_id&&folderRole(c).trim().replace(/(?: \(بازیابی\))+$/,'')==='حسابداری')accounting(content,{db,owner:user.id,el,btn,q,status});
+if(!c.parent_id&&folderRole(c).trim().replace(/(?: \(بازیابی\))+$/,'')==='حسابداری')accounting(content,{db,owner:user.id,el,btn,q,status,initialLedger});
 const menu=el('div','',content);menu.className='daily-section-menu';
 for(const child of cats.filter(row=>row.parent_id===c.id))folderTile(child,menu);
 const add=btn('＋ افزودن زیرپوشه',menu,()=>addSubfolder(c,add));add.className='daily-add-folder';
