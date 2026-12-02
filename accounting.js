@@ -21,11 +21,8 @@ const money=n=>BigInt(n).toLocaleString('fa-IR')+' ریال';
 
 export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   const area=el('section','',host);area.className='account-book';
-  el('h3','دفتر حسابداری',area);
-  const nav=el('div','',area),folders=el('div','',area),body=el('div','',area);
+  const folders=el('div','',area),body=el('div','',area);
   const books=new Map();let revision=0;
-  const personal=btn('شخصی',nav,()=>open(null));
-  const work=btn('کاری',nav,()=>open('work'));
   async function fetchBooks(){
     for(let offset=0;;offset+=300){
       const page=await q(db.from('life_work_books').select('id,name').eq('user_id',owner).order('id').range(offset,offset+299));
@@ -36,32 +33,41 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   function open(next,record){
     if(body.querySelector('[data-editing]')&&!confirm('ویرایش فعلی بسته شود؟'))return;
     const seq=++revision;
-    personal.style.fontWeight=next===null?'700':'normal';work.style.fontWeight=next!==null?'700':'normal';
-    personal.setAttribute('aria-pressed',String(next===null));work.setAttribute('aria-pressed',String(next!==null));
     folders.replaceChildren();body.replaceChildren();
-    function drawFolders(){
-      if(seq!==revision||next===null)return;
-      folders.replaceChildren();
-      for(const [id,title] of [...books].sort((a,b)=>a[1].localeCompare(b[1],'fa'))){
-        const b=btn(title,folders,()=>open(id));b.setAttribute('aria-pressed',String(next===id));
-      }
-      const add=btn('＋ پوشهٔ کاری',folders,async()=>{
-        const name=prompt('نام پوشهٔ کاری')?.trim();if(!name)return;
-        if(name.length>100)throw Error('نام پوشه حداکثر ۱۰۰ نویسه باشد.');
+    if(next==='work'){
+      folders.className='business-books';
+      const list=el('div','',folders);list.className='business-grid';
+      const add=btn('＋ افزودن کار جدید',folders,async()=>{
+        const name=prompt('نام کسب‌وکار')?.trim();if(!name)return;
+        if(name.length>100)throw Error('نام کسب‌وکار حداکثر ۱۰۰ نویسه باشد.');
         add.disabled=true;
         try{
-          const row=await q(db.from('life_work_books').insert({name,user_id:owner}).select('id,name').single());
-          books.set(row.id,row.name);if(seq===revision){drawFolders();open(row.id)}
+          const {data,error}=await db.from('life_work_books').insert({name,user_id:owner}).select('id,name').single();
+          if(error)throw Error(error.code==='23505'?'دفتر این کسب‌وکار از قبل وجود دارد.':error.message);
+          books.set(data.id,data.name);if(seq===revision)open(data.id);
         }finally{add.disabled=false}
       });
+      add.className='business-add';
+      async function listBooks(){
+        await fetchBooks();if(seq!==revision||!list.isConnected)return;
+        list.replaceChildren();
+        const first=name=>name.replaceAll('ي','ی').replaceAll('ك','ک').trim()==='آژیراک'?0:1;
+        for(const [id,title] of [...books].sort((a,b)=>first(a[1])-first(b[1])||a[1].localeCompare(b[1],'fa'))){
+          btn(title,list,()=>open(id)).className='home-account';
+        }
+      }
+      listBooks().catch(e=>{status(e.message);if(list.isConnected)btn('تلاش مجدد',list,listBooks)});
+      btn('گزارش مجموع کارها',folders,()=>open('all-work')).className='business-summary';
+      return;
     }
-    drawFolders();fetchBooks().then(drawFolders).catch(e=>status(e.message));
+    folders.className='';
+    if(next!==null)btn('بازگشت به کارها',folders,()=>open('work'));
     const pane=el('div','',body);
     renderBook(pane,next,record);
   }
   open(initialLedger);
   function renderBook(pane,book,record){
-  const overview=book==='work';
+  const overview=book==='all-work';
   el('h4',overview?'گزارش همهٔ پوشه‌های کاری':book?'دفتر کاری · '+books.get(book):'دفتر شخصی',pane);
   const controls=el('div','',pane),form=el('div','',pane),report=el('div','',pane);
   let entries=[],version=0,month=keyOfDay(today());
