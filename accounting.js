@@ -24,6 +24,38 @@ export function accounting(host,{db,owner,el,btn,q,status}){
   el('h3','دفتر حسابداری',area);
   const controls=el('div','',area),form=el('div','',area),report=el('div','',area);
   let entries=[],version=0,month=keyOfDay(today());
+  const customCategories=new Set();
+  function categoryNames(){
+    return new Set([...rules.map(r=>r[0]),...customCategories,...entries.map(r=>r.category).filter(Boolean),'سایر']);
+  }
+  function refreshOptions(){
+    const options=form.querySelector('datalist');
+    if(!options)return;
+    options.replaceChildren();
+    for(const name of categoryNames())el('option','',options).value=name;
+  }
+  const addCategory=btn('＋ افزودن سرفصل',controls,async()=>{
+    const name=prompt('نام سرفصل جدید')?.trim();
+    if(!name)return;
+    if(name.length>100)throw Error('نام سرفصل باید حداکثر ۱۰۰ نویسه باشد.');
+    if(categoryNames().has(name)){status('این سرفصل در فهرست موجود است');return}
+    addCategory.disabled=true;
+    try{
+      const {error}=await db.from('life_money_categories').insert({user_id:owner,name});
+      if(error&&error.code!=='23505')throw Error(error.message);
+      customCategories.add(name);refreshOptions();
+      status(error?'این سرفصل در فهرست موجود است':'سرفصل «'+name+'» ذخیره شد');
+    }finally{addCategory.disabled=false}
+  });
+  async function loadCategories(){
+    for(let start=0;;start+=300){
+      const page=await q(db.from('life_money_categories').select('name').eq('user_id',owner).order('name').range(start,start+299));
+      if(!area.isConnected)return;
+      for(const row of page)customCategories.add(row.name);
+      refreshOptions();if(page.length<300)break;
+    }
+  }
+  loadCategories().catch(e=>status(e.message));
   btn('＋ تراکنش دستی',controls,()=>edit(null));
   btn('به‌روزرسانی تراکنش‌ها',controls,load);
   const settings=el('details','',area);
@@ -77,7 +109,7 @@ export function accounting(host,{db,owner,el,btn,q,status}){
     const desc=field(form,'شرح');desc.value=original.description||'';desc.placeholder='مثلاً خرید سوپرمارکت محله';
     const category=field(form,'سرفصل');category.value=original.category||'';
     const options=el('datalist','',form);options.id='money-categories-'+draftId;category.setAttribute('list',options.id);
-    for(const name of new Set([...rules.map(r=>r[0]),...entries.map(r=>r.category).filter(Boolean),'سایر']))el('option','',options).value=name;
+    refreshOptions();
     let manual=!!original.category&&original.category!==suggestion(original.description||'');
     category.oninput=()=>{manual=!!category.value.trim()};
     desc.oninput=()=>{if(!manual)category.value=suggestion(desc.value)};
@@ -123,7 +155,7 @@ export function accounting(host,{db,owner,el,btn,q,status}){
       if(id!==version||!area.isConnected)return;
       all.push(...page);if(page.length<300)break;
     }
-    entries=all;draw();
+    entries=all;refreshOptions();draw();
   }
   load().catch(e=>status(e.message));
 }
