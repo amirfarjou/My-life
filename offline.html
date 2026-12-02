@@ -1,0 +1,14 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111318"><title>کار آفلاین · MY LIFE</title>
+<style>*{box-sizing:border-box}body{margin:auto;padding:16px;max-width:760px;background:#111318;color:#e8d4a9;font:17px system-ui}header{display:flex;align-items:center;justify-content:space-between}a{color:#c6e7d8}section,details{margin:12px 0;padding:16px;border:1px solid #554d40;background:#191c22;border-radius:12px}input,select,textarea,button{display:block;width:100%;font:inherit;margin:5px 0 12px;border:1px solid #675d4d;color:#eee;background:#23262b;border-radius:8px;padding:10px}textarea{min-height:110px}button{background:#234e3c;color:#fff;cursor:pointer}small{display:block;color:#ced3cc}p{white-space:pre-wrap}[hidden]{display:none!important}</style>
+<header><h2>کار آفلاین</h2><a href="./">بازگشت به برنامه</a></header><p id="status" role="status"></p><main hidden>
+<section><label>نوع ثبت<select id="kind"><option value="note">یادداشت</option><option value="daily">برنامهٔ روزانه</option><option value="money">تراکنش دستی</option></select></label>
+<label id="folderLabel">پوشهٔ یادداشت<select id="folder"></select></label>
+<label id="titleLabel">عنوان یادداشت<input id="title"></label>
+<label>تاریخ<input type="date" id="day"></label>
+<label id="planLabel">برنامه<select id="plan"><option value="personal">شخصی</option><option value="work">کاری</option></select></label>
+<label id="sectionLabel">سرفصل روزانه<input id="sectionName" list="sections"><datalist id="sections"></datalist></label>
+<div id="moneyFields"><label>دفتر<select id="book"><option value="">شخصی</option></select></label><label>نوع گردش<select id="direction"><option value="out">برداشت</option><option value="in">واریز</option></select></label><label>مبلغ (ریال)<input id="amount" inputmode="numeric"></label><label><span id="classLabel"></span><input id="classification" list="classes"><datalist id="classes"></datalist></label></div>
+<label>متن یا شرح<textarea id="body"></textarea></label>
+<details id="paper"><summary>دست‌نویس</summary><canvas id="ink" width="1600" height="1000" style="width:100%;height:auto;background:white;touch-action:none"></canvas></details><button id="submit">ذخیره و افزودن به صف ارسال</button><small id="draft" role="status"></small></section>
+<details><summary>یادداشت‌های ذخیره‌شده روی این دستگاه</summary><div id="notes"></div></details><section><h3>در انتظار ارسال</h3><div id="queue"></div></section></main>
+<script type="module" src="./offline-page.js"></script></html>
