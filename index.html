@@ -31,8 +31,9 @@
 .daily-part label:has(.activity-check:checked),.daily-section-menu button.all-activities-done .daily-count{color:#f6a8ad}
 .daily-section-menu button.all-activities-done{border-color:#bf6471}
 .account-book label{display:block;margin-block:8px}.account-book label input,.account-book label select{display:block;box-sizing:border-box;width:min(100%,36rem);max-width:100%}.account-book .money-line{display:block;width:100%;max-width:100%;text-align:start;margin:5px 0}.account-book summary{cursor:pointer;padding:10px 0}.account-book li{margin-block:8px}
+.business-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.business-grid button,.account-book .business-add{width:100%;max-width:none;min-height:50px;margin:0;text-align:center}.account-book .business-add{background:#185239;color:#e1ffed;border-color:#488364;margin-top:12px}.business-summary{font-size:.9em}
 </style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script type="module">
-import {accounting} from './accounting.js?v=home-ledgers';
+import {accounting} from './accounting.js?v=business-directory';
 import {practiceTools} from './leitner.js?v=practice-only';
 import {addGarmin,strengthPath} from './garmin-notes.js?v=training-days';
 import {trainingBook,trainingToday} from './training-notebook.js';
@@ -93,13 +94,17 @@ function show(c=null,noteId=null,initialLedger=null){current=c;$('back').hidden=
 const subject=['هنر','کار','ورزش','علم','تجارب'].includes(folderRole(root).trim().replace(/(?: \(بازیابی\))+$/,''));
 let layout=el('div','',v);layout.className='subject-layout';
 let content=el('div','',layout);
-if(!c.parent_id&&folderRole(c).trim().replace(/(?: \(بازیابی\))+$/,'')==='حسابداری')accounting(content,{db,owner:user.id,el,btn,q,status,initialLedger});
+if(!c.parent_id&&folderRole(c).trim().replace(/(?: \(بازیابی\))+$/,'')==='حسابداری'){
+  $('heading').textContent=initialLedger==='work'?'حسابداری کاری':'حسابداری شخصی';
+  accounting(content,{db,owner:user.id,el,btn,q,status,initialLedger});
+  if(initialLedger==='work')return;
+}
 const menu=el('div','',content);menu.className='daily-section-menu';
 for(const child of cats.filter(row=>row.parent_id===c.id))folderTile(child,menu);
 const add=btn('＋ افزودن زیرپوشه',menu,()=>addSubfolder(c,add));add.className='daily-add-folder';
 const folderHeading=$('heading');
 folderHeading.replaceChildren();
-const folderLabel=el('span',pathName(c),folderHeading);
+const folderLabel=el('span',!c.parent_id&&folderRole(c).trim().replace(/(?: \(بازیابی\))+$/,'')==='حسابداری'?'حسابداری شخصی':pathName(c),folderHeading);
 renamePencil(c,folderHeading,()=>{
   folderLabel.textContent=pathName(c);
   const title=content.querySelector('[data-folder-note-heading]');
