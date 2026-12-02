@@ -22,11 +22,52 @@ const money=n=>BigInt(n).toLocaleString('fa-IR')+' ریال';
 export function accounting(host,{db,owner,el,btn,q,status}){
   const area=el('section','',host);area.className='account-book';
   el('h3','دفتر حسابداری',area);
-  const controls=el('div','',area),form=el('div','',area),report=el('div','',area);
+  const nav=el('div','',area),folders=el('div','',area),body=el('div','',area);
+  const books=new Map();let revision=0;
+  const personal=btn('شخصی',nav,()=>open(null));
+  const work=btn('کاری',nav,()=>open('work'));
+  async function fetchBooks(){
+    for(let offset=0;;offset+=300){
+      const page=await q(db.from('life_work_books').select('id,name').eq('user_id',owner).order('id').range(offset,offset+299));
+      for(const row of page)books.set(row.id,row.name);
+      if(page.length<300)break;
+    }
+  }
+  function open(next,record){
+    if(body.querySelector('[data-editing]')&&!confirm('ویرایش فعلی بسته شود؟'))return;
+    const seq=++revision;
+    personal.style.fontWeight=next===null?'700':'normal';work.style.fontWeight=next!==null?'700':'normal';
+    personal.setAttribute('aria-pressed',String(next===null));work.setAttribute('aria-pressed',String(next!==null));
+    folders.replaceChildren();body.replaceChildren();
+    function drawFolders(){
+      if(seq!==revision||next===null)return;
+      folders.replaceChildren();
+      for(const [id,title] of [...books].sort((a,b)=>a[1].localeCompare(b[1],'fa'))){
+        const b=btn(title,folders,()=>open(id));b.setAttribute('aria-pressed',String(next===id));
+      }
+      const add=btn('＋ پوشهٔ کاری',folders,async()=>{
+        const name=prompt('نام پوشهٔ کاری')?.trim();if(!name)return;
+        if(name.length>100)throw Error('نام پوشه حداکثر ۱۰۰ نویسه باشد.');
+        add.disabled=true;
+        try{
+          const row=await q(db.from('life_work_books').insert({name,user_id:owner}).select('id,name').single());
+          books.set(row.id,row.name);if(seq===revision){drawFolders();open(row.id)}
+        }finally{add.disabled=false}
+      });
+    }
+    drawFolders();fetchBooks().then(drawFolders).catch(e=>status(e.message));
+    const pane=el('div','',body);
+    renderBook(pane,next,record);
+  }
+  open(null);
+  function renderBook(pane,book,record){
+  const overview=book==='work';
+  el('h4',overview?'گزارش همهٔ پوشه‌های کاری':book?'دفتر کاری · '+books.get(book):'دفتر شخصی',pane);
+  const controls=el('div','',pane),form=el('div','',pane),report=el('div','',pane);
   let entries=[],version=0,month=keyOfDay(today());
   const customCategories=new Set();
   function categoryNames(){
-    return new Set([...rules.map(r=>r[0]),...customCategories,...entries.map(r=>r.category).filter(Boolean),'سایر']);
+    return new Set([...(book?[]:rules.map(r=>r[0])),...customCategories,...entries.map(r=>r.category).filter(Boolean),'سایر']);
   }
   function refreshOptions(){
     const options=form.querySelector('datalist');
@@ -41,7 +82,7 @@ export function accounting(host,{db,owner,el,btn,q,status}){
     if(categoryNames().has(name)){status('این سرفصل در فهرست موجود است');return}
     addCategory.disabled=true;
     try{
-      const {error}=await db.from('life_money_categories').insert({user_id:owner,name});
+      const {error}=await db.from(book?'life_work_categories':'life_money_categories').insert(book?{user_id:owner,book_id:book,name}:{user_id:owner,name});
       if(error&&error.code!=='23505')throw Error(error.message);
       customCategories.add(name);refreshOptions();
       status(error?'این سرفصل در فهرست موجود است':'سرفصل «'+name+'» ذخیره شد');
@@ -49,16 +90,19 @@ export function accounting(host,{db,owner,el,btn,q,status}){
   });
   async function loadCategories(){
     for(let start=0;;start+=300){
-      const page=await q(db.from('life_money_categories').select('name').eq('user_id',owner).order('name').range(start,start+299));
-      if(!area.isConnected)return;
+      let query=db.from(book?'life_work_categories':'life_money_categories').select('name').eq('user_id',owner);
+      if(book)query=query.eq('book_id',book);
+      const page=await q(query.order('name').range(start,start+299));
+      if(!pane.isConnected)return;
       for(const row of page)customCategories.add(row.name);
       refreshOptions();if(page.length<300)break;
     }
   }
-  loadCategories().catch(e=>status(e.message));
-  btn('＋ تراکنش دستی',controls,()=>edit(null));
+  if(!overview)loadCategories().catch(e=>status(e.message));
+  addCategory.hidden=overview;
+  if(!overview)btn('＋ تراکنش دستی',controls,()=>edit(null));
   btn('به‌روزرسانی تراکنش‌ها',controls,load);
-  const settings=el('details','',area);
+  const settings=el('details','',pane);settings.hidden=book!==null;
   el('summary','اتصال پیامک بانک اقتصادنوین · سامسونگ',settings);
   el('p','شماره حساب را مطابق پیامک تراکنش وارد کن. فقط پیش‌نویس تراکنش همین حساب وارد دفتر می‌شود.',settings);
   const account=el('input','',settings);account.placeholder='شماره حساب در پیامک';account.setAttribute('aria-label',account.placeholder);
@@ -99,7 +143,8 @@ export function accounting(host,{db,owner,el,btn,q,status}){
   function edit(row){
     if(form.childElementCount&&!confirm('ویرایش فعلی بسته شود؟'))return;
     form.replaceChildren();const original=row||{id:crypto.randomUUID(),entry_day:today()};
-    const draftId=original.id;
+    const draftId=original.id;form.dataset.editing='true';
+    const closeForm=()=>{form.replaceChildren();delete form.dataset.editing};
     el('h4',row?'شرح و بررسی تراکنش':'تراکنش جدید',form);
     const date=field(form,'تاریخ تراکنش');date.type='date';date.value=original.entry_day;
     const direction=field(form,'نوع گردش','select');
@@ -107,55 +152,81 @@ export function accounting(host,{db,owner,el,btn,q,status}){
     direction.value=original.direction||'';
     const amount=field(form,'مبلغ (ریال)');amount.inputMode='numeric';amount.value=original.rial??'';
     const desc=field(form,'شرح');desc.value=original.description||'';desc.placeholder='مثلاً خرید سوپرمارکت محله';
+    let destination;
+    if(row&&!row.posted&&!book){
+      destination=field(form,'ثبت در دفتر','select');
+      el('option','شخصی',destination).value='';
+      const fill=()=>{for(const [id,title] of books)el('option','کاری · '+title,destination).value=id};
+      fetchBooks().then(fill).catch(e=>status(e.message));
+    }
     const category=field(form,'سرفصل');category.value=original.category||'';
     const options=el('datalist','',form);options.id='money-categories-'+draftId;category.setAttribute('list',options.id);
     refreshOptions();
     let manual=!!original.category&&original.category!==suggestion(original.description||'');
     category.oninput=()=>{manual=!!category.value.trim()};
-    desc.oninput=()=>{if(!manual)category.value=suggestion(desc.value)};
+    desc.oninput=()=>{if(!manual&&!book&&!destination?.value)category.value=suggestion(desc.value)};
+    if(destination)destination.onchange=()=>loadDestination().catch(e=>status(e.message));
+    async function loadDestination(){
+      const id=destination.value;category.value='';manual=false;
+      if(!id){refreshOptions();return}
+      options.replaceChildren();let offset=0;
+      for(;;){const page=await q(db.from('life_work_categories').select('name').eq('user_id',owner).eq('book_id',id).order('name').range(offset,offset+299));if(destination.value!==id)return;for(const r of page)el('option','',options).value=r.name;if(page.length<300)break;offset+=300}
+    };
     const save=btn('ثبت در دفتر',form,async()=>{
       const value=digits(amount.value.trim()).replace(/[,٬،\s]/g,'');
       if(!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<1)throw Error('مبلغ ریالی معتبر وارد کن.');
       if(!date.value||!direction.value||!category.value.trim())throw Error('تاریخ، نوع گردش و سرفصل را تکمیل کن.');
-      const data={entry_day:date.value,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:category.value.trim(),posted:true,updated_at:new Date().toISOString()};
+      const data={book_id:destination?.value||book||null,entry_day:date.value,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:category.value.trim(),posted:true,updated_at:new Date().toISOString()};
       save.disabled=true;
       try{
         const table=db.from('life_money_entries');
         if(row)await q(table.update(data).eq('id',row.id).eq('user_id',owner).eq('updated_at',row.updated_at).select('id').single());
         else await q(table.insert({...data,id:draftId,user_id:owner}).select('id').single());
-        form.replaceChildren();month=keyOfDay(data.entry_day);status('تراکنش ثبت شد');await load();
+        closeForm();month=keyOfDay(data.entry_day);status('تراکنش ثبت شد');await load();
       }finally{save.disabled=false}
     });
-    btn('بستن',form,()=>form.replaceChildren());desc.focus();
+    btn('بستن',form,closeForm);desc.focus();
   }
   function draw(){
     report.replaceChildren();const inbox=entries.filter(r=>!r.posted);
     el('h4','در انتظار شرح · '+inbox.length.toLocaleString('fa-IR'),report);
-    function line(r){
+    function line(r,parent=report){
       const day=new Date(r.entry_day+'T12:00:00Z').toLocaleDateString('fa-IR');
       const direction=r.direction==='in'?'واریز':r.direction==='out'?'برداشت':'نوع نامشخص';
-      btn([day,direction,r.rial?money(r.rial):'مبلغ نیاز به بررسی',r.description,r.category].filter(Boolean).join(' · '),report,()=>edit(r)).className='money-line';
+      btn([day,direction,r.rial?money(r.rial):'مبلغ نیاز به بررسی',r.description,r.category].filter(Boolean).join(' · '),parent,()=>overview?open(r.book_id,r):edit(r)).className='money-line';
     }
     for(const row of inbox)line(row);
-    el('h4','گردش ماهانه',report);const months=field(report,'ماه','select');
+    el('h4','گزارش ماهانه به تفکیک سرفصل',report);const months=field(report,'ماه','select');
     const posted=entries.filter(r=>r.posted);
     for(const m of new Set([keyOfDay(today()),month,...posted.map(r=>keyOfDay(r.entry_day))]))el('option',m,months).value=m;
     months.value=month;months.onchange=()=>{month=months.value;draw()};
     const rows=posted.filter(r=>keyOfDay(r.entry_day)===month),groups=new Map();
     let income=0n,out=0n;
-    for(const r of rows){const a=BigInt(r.rial);if(r.direction==='in')income+=a;else{out+=a;groups.set(r.category,(groups.get(r.category)||0n)+a)}}
-    el('p','واریز '+money(income)+' · برداشت '+money(out)+' · خالص گردش '+money(income-out),report);
-    for(const [name,sum] of groups)el('div',name+' · '+money(sum),report);
-    for(const row of rows)line(row);
+    for(const r of rows){
+      const amount=BigInt(r.rial),g=groups.get(r.category)||{income:0n,out:0n,rows:[]};
+      if(r.direction==='in'){income+=amount;g.income+=amount}else{out+=amount;g.out+=amount}
+      g.rows.push(r);groups.set(r.category,g);
+    }
+    const totals=(i,o)=>'واریز '+money(i)+' · برداشت '+money(o)+' · خالص '+money(i-o);
+    el('p',totals(income,out),report);
+    if(!rows.length)el('p','برای این ماه تراکنش ثبت‌شده‌ای وجود ندارد.',report);
+    for(const [name,g] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'fa'))){
+      const details=el('details','',report);
+      el('summary',name+' · '+g.rows.length.toLocaleString('fa-IR')+' تراکنش · '+totals(g.income,g.out),details);
+      for(const r of g.rows)line(r,details);
+    }
   }
   async function load(){
     const id=++version,all=[];
     for(let start=0;;start+=300){
-      const page=await q(db.from('life_money_entries').select('*').eq('user_id',owner).order('entry_day',{ascending:false}).order('created_at',{ascending:false}).order('id').range(start,start+299));
-      if(id!==version||!area.isConnected)return;
+      let query=db.from('life_money_entries').select('*').eq('user_id',owner);
+      query=overview?query.not('book_id','is',null):book?query.eq('book_id',book):query.is('book_id',null);
+      const page=await q(query.order('entry_day',{ascending:false}).order('created_at',{ascending:false}).order('id').range(start,start+299));
+      if(id!==version||!pane.isConnected)return;
       all.push(...page);if(page.length<300)break;
     }
     entries=all;refreshOptions();draw();
   }
-  load().catch(e=>status(e.message));
+  load().then(()=>{if(record&&pane.isConnected)edit(record)}).catch(e=>status(e.message));
+  }
 }
