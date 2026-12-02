@@ -108,7 +108,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   if(!overview)loadCategories().catch(e=>status(e.message));
 
   if(!overview)btn('＋ تراکنش دستی',controls,()=>edit(null));
-  btn('به‌روزرسانی تراکنش‌ها',controls,async()=>{await db.refreshFromServer?.();await load()});
+
   const settings=el('details','',pane);settings.hidden=book!==null;
   el('summary','اتصال پیامک بانک اقتصادنوین · سامسونگ',settings);
   el('p','شماره حساب را مطابق پیامک تراکنش وارد کن. تراکنش‌های این حساب فقط در دفتر شخصی ثبت می‌شوند.',settings);
@@ -143,7 +143,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     'در Triggers گزینهٔ SMS Received را بزن. فرستنده را دقیقاً از پیام تراکنش بانک انتخاب کن. شرط متن را روی شماره حساب به شکل درج‌شده در پیامک بگذار.',
     'در Actions گزینهٔ HTTP Request را بزن، POST را انتخاب کن و نشانی درخواست را وارد کن.',
     'در Headers نام X-Device-Key و مقدار کلید اتصال را وارد کن. در Body نوع text/plain را بزن و از Magic Text گزینهٔ متن پیامک دریافتی را انتخاب کن.',
-    'ماکرو را ذخیره و فعال کن. با رسیدن پیامک تراکنش، در دفتر روی به‌روزرسانی تراکنش‌ها بزن.'])el('li',step,steps);
+    'ماکرو را ذخیره و فعال کن. با رسیدن پیامک تراکنش، دفتر شخصی هنگام اتصال به اینترنت خودکار به‌روز می‌شود.'])el('li',step,steps);
   function field(parent,label,tag='input'){
     const wrapper=el('label',label,parent);return el(tag,'',wrapper);
   }
@@ -262,7 +262,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
       for(const r of g.rows)line(r,details);
     }
   }
-  async function load(){
+  async function load(onlyChanges=false){
     const id=++version,all=[];
     for(let start=0;;start+=300){
       let query=db.from('life_money_entries').select('*').eq('user_id',owner).is('deleted_at',null);
@@ -271,8 +271,20 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
       if(id!==version||!pane.isConnected)return;
       all.push(...page);if(page.length<300)break;
     }
+    if(onlyChanges&&report.childElementCount&&JSON.stringify(entries)===JSON.stringify(all))return;
+    const expanded=report.querySelector('details')?.open;
     entries=all;refreshOptions();draw();
+    if(expanded&&onlyChanges)report.querySelector('details').open=true;
   }
-  load().then(()=>{if(record&&pane.isConnected)edit(record)}).catch(e=>status(e.message));
+  function ledgerUpdated(){
+    if(!pane.isConnected){window.removeEventListener('life-money-refreshed',ledgerUpdated);return}
+    load(true).catch(e=>status(e.message));
+  }
+  window.addEventListener('life-money-refreshed',ledgerUpdated);
+  load().then(()=>{
+    if(!pane.isConnected)return;
+    if(record)edit(record);
+    if(navigator.onLine)return db.refreshFromServer?.();
+  }).catch(e=>status(e.message));
   }
 }
