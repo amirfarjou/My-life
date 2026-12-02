@@ -110,7 +110,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   btn('به‌روزرسانی تراکنش‌ها',controls,load);
   const settings=el('details','',pane);settings.hidden=book!==null;
   el('summary','اتصال پیامک بانک اقتصادنوین · سامسونگ',settings);
-  el('p','شماره حساب را مطابق پیامک تراکنش وارد کن. فقط پیش‌نویس تراکنش همین حساب وارد دفتر می‌شود.',settings);
+  el('p','شماره حساب را مطابق پیامک تراکنش وارد کن. تراکنش‌های این حساب فقط در دفتر شخصی ثبت می‌شوند.',settings);
   const account=el('input','',settings);account.placeholder='شماره حساب در پیامک';account.setAttribute('aria-label',account.placeholder);
   const credentials=el('div','',settings);
   const url=db.supabaseUrl+'/functions/v1/bank-sms';
@@ -158,31 +158,18 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     direction.value=original.direction||'';
     const amount=field(form,'مبلغ (ریال)');amount.inputMode='numeric';amount.value=original.rial??'';
     const desc=field(form,'شرح');desc.value=original.description||'';desc.placeholder='مثلاً خرید سوپرمارکت محله';
-    let destination;
-    if(row&&!row.posted&&!book){
-      destination=field(form,'ثبت در دفتر','select');
-      el('option','شخصی',destination).value='';
-      const fill=()=>{for(const [id,title] of books)el('option','کاری · '+title,destination).value=id};
-      fetchBooks().then(fill).catch(e=>status(e.message));
-    }
+    if(original.fingerprint)el('small','اقتصادنوین · دفتر شخصی',form);
     const category=field(form,'سرفصل');category.value=original.category||'';
     const options=el('datalist','',form);options.id='money-categories-'+draftId;category.setAttribute('list',options.id);
     refreshOptions();
     let manual=!!original.category&&original.category!==suggestion(original.description||'');
     category.oninput=()=>{manual=!!category.value.trim()};
-    desc.oninput=()=>{if(!manual&&!book&&!destination?.value)category.value=suggestion(desc.value)};
-    if(destination)destination.onchange=()=>loadDestination().catch(e=>status(e.message));
-    async function loadDestination(){
-      const id=destination.value;category.value='';manual=false;
-      if(!id){refreshOptions();return}
-      options.replaceChildren();let offset=0;
-      for(;;){const page=await q(db.from('life_work_categories').select('name').eq('user_id',owner).eq('book_id',id).order('name').range(offset,offset+299));if(destination.value!==id)return;for(const r of page)el('option','',options).value=r.name;if(page.length<300)break;offset+=300}
-    };
+    desc.oninput=()=>{if(!manual&&!book)category.value=suggestion(desc.value)};
     const save=btn('ثبت در دفتر',form,async()=>{
       const value=digits(amount.value.trim()).replace(/[,٬،\s]/g,'');
       if(!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<1)throw Error('مبلغ ریالی معتبر وارد کن.');
       if(!date.value||!direction.value||!category.value.trim())throw Error('تاریخ، نوع گردش و سرفصل را تکمیل کن.');
-      const data={book_id:destination?.value||book||null,entry_day:date.value,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:category.value.trim(),posted:true,updated_at:new Date().toISOString()};
+      const data={book_id:book||null,entry_day:date.value,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:category.value.trim(),posted:true,updated_at:new Date().toISOString()};
       save.disabled=true;
       try{
         const table=db.from('life_money_entries');
