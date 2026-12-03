@@ -69,8 +69,27 @@ export function deviceData(remote,notify){
   const localOnly=()=>!navigator.onLine||offlineFailure;
   const authorized=user=>owner===user&&localStorage.getItem(ownerKey)===user;
   const waiting=user=>transaction(['queue'],'readonly',s=>req(s('queue').index('owner').getAllKeys(user)));
+  // Garmin rows are read-only on the device. Serialize snapshots so an older
+  // background request cannot overwrite a just-completed watch import.
+  let workoutRead=Promise.resolve();
+  function refreshWorkouts(user){
+    const read=workoutRead.then(async()=>{
+      if(!authorized(user)||!navigator.onLine)return;
+      const rows=[];
+      for(let offset=0;;offset+=100){
+        const {data,error}=await remote.from('life_garmin_workouts').select('*').eq('user_id',user)
+          .order('category_id').order('activity_id').range(offset,offset+99);
+        if(error)throw Error('به‌روزرسانی فهرست تمرین‌های ساعت ممکن نشد.');
+        rows.push(...data);if(data.length<100)break;
+      }
+      if(authorized(user))await write('mirror',[user,'life_garmin_workouts'],rows);
+    });
+    workoutRead=read.catch(()=>{});
+    return read;
+  }
   async function pull(user){
     for(const tab of tables){
+      if(tab==='life_garmin_workouts'){await refreshWorkouts(user);continue}
       if(!authorized(user)||!navigator.onLine)return;
       const stamp=await read('mirror',[user,'$writes'])||0;
       const all=[];
@@ -237,6 +256,8 @@ export function deviceData(remote,notify){
       if(j.type==='garmin'){
         const {error}=await remote.functions.invoke('garmin-workouts',{body:j.body});
         if(error)throw Error('دریافت از گارمین در صف است؛ اتصال ساعت را بررسی کن.');
+        await refreshWorkouts(user);
+        if(authorized(user))window.dispatchEvent(new Event('life-garmin-ready'));
         await transaction(['jobs'],'readwrite',s=>req(s('jobs').delete([user,'garmin',j.body.category,j.body.month||''])));
         lastPull=0;continue;
       }
@@ -256,7 +277,10 @@ export function deviceData(remote,notify){
         await write('jobs',[owner,'garmin',body.category,body.month||''],{owner,state:'waiting',type:'garmin',body});
         return result({queued:true});
       }
-      return remote.functions.invoke(name,options);
+      const user=owner;
+      const response=await remote.functions.invoke(name,options);
+      if(name==='garmin-workouts'&&response.data?.connected&&!response.error)await refreshWorkouts(user);
+      return response;
     }},
     async refreshFromServer(){
       if(navigator.onLine){lastPull=0;await sync();if(pulling)await pulling;}
