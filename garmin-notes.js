@@ -65,12 +65,20 @@ export function addGarmin(parent,category,path,db,owner,el){
       const body={category,action};if(period)body.month=period;if(action==='connect')body.key=key.value.trim();
       const {data,error}=await db.functions.invoke('garmin-workouts',{body});
       if(error){const info=await error.context?.json?.().catch(()=>null);throw Error(info?.error||'اتصال به گارمین ممکن نشد.')}
-      if(data?.queued){message.textContent='گزارش ذخیره‌شده نمایش داده می‌شود؛ دریافت جدید بعد از اتصال انجام می‌شود.';return}
+      if(data?.queued){window.addEventListener('life-garmin-ready',queuedWorkoutsReady,{once:true});message.textContent='گزارش ذخیره‌شده نمایش داده می‌شود؛ دریافت جدید بعد از اتصال انجام می‌شود.';return}
       key.value='';
       if(!data.connected){settings.open=true;message.textContent=action==='disconnect'?'اتصال قطع شد.':'برای دریافت از ساعت، حساب گارمین را وصل کن.';}
-      else {await read();parent.dispatchEvent(new CustomEvent('strength-sync'));settings.open=false;message.textContent=data.count?'':'در این بازه تمرین قدرتی از گارمین دریافت نشد.';}
+      else {await read();parent.dispatchEvent(new CustomEvent('strength-sync'));settings.open=false;
+        const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran'}).format(new Date());
+        message.textContent=period?(data.count?'تمرین‌های این ماه به‌روز شدند.':'در این ماه تمرین قدرتی دریافت نشد.'):
+          history.has(today)?'تمرین قدرتی امروز در دفتر ثبت شده است.':'هنوز تمرین قدرتی امروز در دفتر ثبت نشده است.';}
     }catch(e){message.textContent=e.message;settings.open=true;}
     finally{controls.disabled=false;busy=false}
+  }
+  function queuedWorkoutsReady(){
+    if(!parent.isConnected){window.removeEventListener('life-garmin-ready',queuedWorkoutsReady);return}
+    parent.dispatchEvent(new CustomEvent('strength-sync'));
+    if(dialog.open)read().then(()=>{message.textContent='فهرست تمرین‌های ذخیره‌شده به‌روز شد.'}).catch(e=>{message.textContent=e.message});
   }
   dialog.addEventListener('close',()=>{key.value=''});
   button('آنالیز ساعت',parent,()=>{selected=null;draw();dialog.showModal();sync('sync')});
