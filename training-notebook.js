@@ -13,7 +13,20 @@ function monthLabel(day){
 }
 export function trainingBook({list,notes,select,el,btn,db,owner,category,host}){
   let workouts=new Map(),report=null,activeDay=null,revision=0,problem='';
-  const opened=new Set();
+  const opened=new Set(),pending=new Set(),messages=new Map(),checked=new Map();
+  async function fetchDay(day){
+    if(!day||pending.has(day)||Date.now()-(checked.get(day)||0)<15000)return;
+    if(!navigator.onLine){messages.set(day,'برای دریافت تمرین این روز به اینترنت وصل شو.');drawReport();return}
+    pending.add(day);
+    messages.set(day,'در حال دریافت تمرین همین روز از گارمین…');drawReport();
+    try{
+      const {data,error}=await db.functions.invoke('garmin-workouts',{body:{action:'sync_day',category,day}});
+      if(error){const info=await error.context?.json?.().catch(()=>null);throw Error(info?.error||'دریافت از گارمین انجام نشد.')}
+      messages.set(day,data.connected?'گارمین تمرین قدرتی برای این تاریخ برنگرداند.':'در «آنالیز ساعت»، اتصال گارمین را تنظیم کن.');
+      checked.set(day,Date.now());
+      if(data.connected&&host.isConnected)await refresh();
+    }catch(e){messages.set(day,e.message)}finally{pending.delete(day);drawReport()}
+  }
   function openDay(day){
     opened.add(monthLabel(day));
     const row=[...notes.values()].find(n=>n.note_date===day);
@@ -51,7 +64,7 @@ export function trainingBook({list,notes,select,el,btn,db,owner,category,host}){
     report.replaceChildren();el('summary','آنالیز ساعت همین روز',report);
     const sessions=workouts.get(activeDay)||[];
     if(sessions.length)renderSessions(report,sessions,el);
-    else el('p',problem||(activeDay?'برای این روز تمرین قدرتی از گارمین ذخیره نشده است.':'ابتدا تاریخ یادداشت را انتخاب کن.'),report);
+    else el('p',problem||messages.get(activeDay)||(activeDay?'برای این روز تمرین قدرتی از گارمین ذخیره نشده است.':'ابتدا تاریخ یادداشت را انتخاب کن.'),report);
   }
   async function refresh(){
     const current=++revision,all=new Map();
@@ -67,5 +80,6 @@ export function trainingBook({list,notes,select,el,btn,db,owner,category,host}){
     draw();drawReport();
   }
   host.addEventListener('strength-sync',refresh);
-  return {draw,openDay,refresh,report(parent,day){activeDay=day;report=el('details','',parent);report.className='training-report';drawReport()},changeDay(day){activeDay=day;drawReport()}};
+  void fetchDay(trainingToday());
+  return {draw,openDay,refresh,report(parent,day){activeDay=day;report=el('details','',parent);report.className='training-report';drawReport();void fetchDay(day)},changeDay(day){activeDay=day;drawReport();void fetchDay(day)}};
 }
