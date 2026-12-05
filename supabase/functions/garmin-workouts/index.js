@@ -23,8 +23,12 @@ export async function handle(req,env,request=fetch){
     const session=await request(db+'/auth/v1/user',{headers:userHeaders});
     if(!session.ok)fail(401,'دوباره وارد برنامه شو.');
     const {id:owner}=await session.json();
-    const {category,action,key,month}=await req.json();
-    if(!/^[a-f\d-]{36}$/i.test(category)||!['sync','connect','disconnect'].includes(action))fail(400,'درخواست نامعتبر است.');
+    const {category,action,key,month,day}=await req.json();
+    if(!/^[a-f\d-]{36}$/i.test(category)||!['sync','sync_day','connect','disconnect'].includes(action))fail(400,'درخواست نامعتبر است.');
+    if(action==='sync_day'){
+      const instant=typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)?new Date(day+'T12:00:00Z'):null;
+      if(!instant||isNaN(instant)||instant.toISOString().slice(0,10)!==day||month)fail(400,'تاریخ تمرین معتبر نیست.');
+    }
     let folder=category;const names=[];
     while(folder&&names.length<3){
       const query=new URLSearchParams({select:'name,parent_id',user_id:'eq.'+owner,id:'eq.'+folder,deleted_at:'is.null'});
@@ -54,7 +58,8 @@ export async function handle(req,env,request=fetch){
     if(action==='connect')await vault('write',personalKey);
     const now=new Date(), end=now.toISOString().slice(0,10);
     let start=new Date(now.getTime()-30*86400000).toISOString().slice(0,10),until=new Date(now.getTime()+86400000).toISOString().slice(0,10);
-    if(month){
+    if(action==='sync_day'){start=day;until=day}
+    else if(month){
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month>end.slice(0,7))fail(400,'ماه معتبر انتخاب کن.');
       start=month+'-01';const last=new Date(start+'T12:00:00Z');last.setUTCMonth(last.getUTCMonth()+1,0);until=last.toISOString().slice(0,10);
     }
@@ -67,7 +72,8 @@ export async function handle(req,env,request=fetch){
       for(const raw of page){
         seen.add(raw.activityId);
         if(raw.activityType?.typeKey!=='strength_training')continue;
-        const row=summary(raw);activities.set(row.activity_id,{...row,category_id:category,user_id:owner})}
+        const row=summary(raw);if(action==='sync_day'&&row.workout_day!==day)continue;
+        activities.set(row.activity_id,{...row,category_id:category,user_id:owner})}
       if(page.length<99)break;
       if(seen.size===before)fail(502,'صفحه‌بندی گارمین کامل نشد.');
     }
