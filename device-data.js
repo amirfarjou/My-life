@@ -278,7 +278,12 @@ export function deviceData(remote,notify){
         return result({queued:true});
       }
       const user=owner;
-      const response=await remote.functions.invoke(name,options);
+      let response=await remote.functions.invoke(name,options);
+      if(name==='garmin-workouts'&&options?.body?.action==='sync_day'&&response.error?.context?.status===502){
+        const detail=await response.error.context.clone().json().catch(()=>null);
+        if(detail?.code==='garmin_unavailable'&&authorized(user))
+          response=await remote.functions.invoke(name,{...options,region:'eu-north-1'});
+      }
       if(name==='garmin-workouts'&&response.data?.connected&&!response.error)await refreshWorkouts(user);
       return response;
     }},
