@@ -1,5 +1,5 @@
 const base='https://personal.connectapi.garmin.com';
-const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'apikey, authorization, content-type, x-client-info','Cache-Control':'no-store'};
+const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'apikey, authorization, content-type, x-client-info, x-region','Cache-Control':'no-store'};
 function reply(data,status=200){return Response.json(data,{status,headers})}
 function fail(status,message){throw Object.assign(new Error(message),{status})}
 const cleanName=name=>String(name||'').normalize('NFKC').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]/g,'').replace(/(?:\(بازیابی\))+$/,'');
@@ -50,6 +50,7 @@ export async function handle(req,env,request=fetch){
     if(personalKey.length>4096||/[\r\n]/.test(personalKey))fail(400,'کلید شخصی معتبر وارد کن.');
     async function garmin(path,options,raw=false){
       const r=await request(base+path,{...options,redirect:'error',signal:AbortSignal.timeout(20000)});
+      if(r.status>=500)throw Object.assign(new Error('سرویس گارمین موقتاً پاسخ نداد.'),{status:502,code:'garmin_unavailable'});
       if(!r.ok)fail(502,r.status===401||r.status===403?'دسترسی گارمین تأیید نشد. کلید را بررسی یا جایگزین کن.':r.status===429?'تعداد درخواست‌ها زیاد است. کمی بعد دوباره امتحان کن.':'دریافت اطلاعات از گارمین انجام نشد.');
       return raw?(await r.text()).trim():r.json();
     }
@@ -82,6 +83,6 @@ export async function handle(req,env,request=fetch){
       if(!saved.ok)fail(503,'ذخیره تمرین‌ها انجام نشد؛ دوباره امتحان کن.');
     }
     return reply({connected:true,count:activities.size});
-  }catch(e){return reply({error:e.status?e.message:'ارتباط کامل نشد. دوباره امتحان کن.'},e.status||502)}
+  }catch(e){return reply({code:e.code==='garmin_unavailable'?e.code:undefined,error:e.status?e.message:'ارتباط کامل نشد. دوباره امتحان کن.'},e.status||502)}
 }
 if(typeof Deno!=='undefined')Deno.serve(req=>handle(req,name=>Deno.env.get(name)));
