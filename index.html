@@ -32,7 +32,13 @@
 .daily-section-menu button.all-activities-done{border-color:#bf6471}
 .account-book label{display:block;margin-block:8px}.account-book label input,.account-book label select{display:block;box-sizing:border-box;width:min(100%,36rem);max-width:100%}.account-book .money-line{display:block;width:100%;max-width:100%;text-align:start;margin:5px 0}.account-book summary{cursor:pointer;padding:10px 0}.account-book li{margin-block:8px}
 .business-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.business-grid button,.account-book .business-add{width:100%;max-width:none;min-height:50px;margin:0;text-align:center}.account-book .business-add{background:#185239;color:#e1ffed;border-color:#488364;margin-top:12px}.business-summary{font-size:.9em}
-.ledger-category-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ledger-category-row[hidden]{display:none}.ledger-category-row label{flex:1;min-width:9rem}.ledger-category-row button{font-size:.85em;padding:8px}</style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="offlineAccess" hidden><small id="offlineState"></small><button id="syncConflict" hidden>بررسی تداخل</button><a id="oldDrafts" href="./offline.html" hidden>پیش‌نویس‌های نسخهٔ قبل</a></div><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script><script type="module">
+.ledger-category-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ledger-category-row[hidden]{display:none}.ledger-category-row label{flex:1;min-width:9rem}.ledger-category-row button{font-size:.85em;padding:8px}.folder-action-handle{touch-action:none;user-select:none;cursor:grab;color:#d5b77c;padding:4px 8px;background:transparent}
+.folder-tile .folder-action-handle{position:absolute;inset-inline-end:38px;top:50%;transform:translateY(-50%);height:40px;width:32px;padding:0}
+.folder-tile.movable-folder button:first-child{padding-inline-end:74px}
+.folder-destinations{border:1px solid #82755d;border-radius:14px;background:#24242b;color:white;max-width:min(90vw,32rem)}
+.folder-target-list{display:grid;gap:4px;max-height:55vh;overflow:auto}.folder-target-list button{text-align:start}
+.folder-over{outline:2px solid #efcc86}.folder-remove{color:#ffaaaa}
+</style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="offlineAccess" hidden><small id="offlineState"></small><button id="syncConflict" hidden>بررسی تداخل</button><a id="oldDrafts" href="./offline.html" hidden>پیش‌نویس‌های نسخهٔ قبل</a></div><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script><script type="module">
 import {activeKey,uploadItems,localItems} from './offline-store.js';
 import {accounting} from './accounting.js?v=business-directory';
 import {practiceTools} from './leitner.js?v=practice-only';
@@ -43,7 +49,13 @@ import {parts,convert,persianMonths,noteDateControl,noteTitle,plannerTools, note
 import {deviceData} from './device-data.js';
 const {createClient}=window.supabase;
 const cloud=createClient('https://dfdnhebdyelyqxqhxmbe.supabase.co','sb_publishable_7iGQiFzkITn2H_sqEoBn-w_Dc6t5oMJ');const $=id=>document.getElementById(id);
-const device=deviceData(cloud,message=>{$('offlineState').textContent=message});const db=device.db;let user,cats=[],current=null;const status=t=>$('status').textContent=t;async function q(p){const {data,error}=await p;if(error)throw Error(error.message);return data}function el(tag,text,parent){let e=document.createElement(tag);if(text)e.textContent=text;if(parent)parent.append(e);return e}function btn(t,p,f){let b=el('button',t,p);b.onclick=()=>Promise.resolve().then(f).catch(e=>status(e.message));return b}async function load(){cats=await q(db.from('life_categories').select('*').is('deleted_at',null)).catch(()=>q(db.from('life_categories').select('*')));if(!cats.length){await q(db.from('life_categories').insert(['اهداف کلی','کار','علم','هنر','ورزش','تجارب','مدارک','حسابداری'].map(name=>({name,user_id:user.id}))));cats=await q(db.from('life_categories').select('*'))}}const folderRole=c=>c.name??c.title??'دسته';const name=c=>c.display_name??folderRole(c);function pathName(c,label=name){let parts=[],seen=new Set();while(c&&!seen.has(c.id)){seen.add(c.id);parts.unshift(label(c));c=cats.find(x=>x.id===c.parent_id)}return parts.join(' ← ')}function renamePencil(c,parent,refreshLabel){
+const device=deviceData(cloud,message=>{$('offlineState').textContent=message});const db=device.db;let user,cats=[],current=null;const status=t=>$('status').textContent=t;async function q(p){const {data,error}=await p;if(error)throw Error(error.message);return data}function el(tag,text,parent){let e=document.createElement(tag);if(text)e.textContent=text;if(parent)parent.append(e);return e}function btn(t,p,f){let b=el('button',t,p);b.onclick=()=>Promise.resolve().then(f).catch(e=>status(e.message));return b}async function load(){cats=await q(db.from('life_categories').select('*').is('deleted_at',null)).catch(()=>q(db.from('life_categories').select('*')));if(!cats.length){await q(db.from('life_categories').insert(['اهداف کلی','کار','علم','هنر','ورزش','تجارب','مدارک','حسابداری'].map(name=>({name,user_id:user.id}))));cats=await q(db.from('life_categories').select('*'))}
+const visible=new Set(),children=new Map();
+for(const row of cats){if(row.deleted_at)continue;const key=row.parent_id||null;if(!children.has(key))children.set(key,[]);children.get(key).push(row)}
+const stack=[...(children.get(null)||[])];
+while(stack.length){const row=stack.pop();if(visible.has(row.id))continue;visible.add(row.id);for(const child of children.get(row.id)||[])stack.push(child)}
+cats=cats.filter(row=>visible.has(row.id));
+}const folderRole=c=>c.name??c.title??'دسته';const name=c=>c.display_name??folderRole(c);function pathName(c,label=name){let parts=[],seen=new Set();while(c&&!seen.has(c.id)){seen.add(c.id);parts.unshift(label(c));c=cats.find(x=>x.id===c.parent_id)}return parts.join(' ← ')}function renamePencil(c,parent,refreshLabel){
 const rename=btn('✎',parent,async()=>{
   const title=prompt('نام جدید پوشه',name(c))?.trim();
   if(!title||title===name(c))return;
@@ -66,9 +78,89 @@ rename.className='folder-name-pencil';
 rename.title='تغییر نام پوشه';
 rename.setAttribute('aria-label',rename.title);
 }
+const standardRoots=new Set(['اهداف کلی','کار','علم','هنر','ورزش','تجارب','مدارک','حسابداری']);
+function editableFolder(c){return !!c.parent_id||!standardRoots.has(folderRole(c))}
+function insideFolder(target,source){
+  const seen=new Set();
+  while(target){
+    if(target.id===source.id||seen.has(target.id))return true;
+    seen.add(target.id);target=cats.find(x=>x.id===target.parent_id);
+  }
+  return false;
+}
+async function updateFolder(c,target,remove=false){
+  if(!editableFolder(c))return;
+  if(!remove&&(insideFolder(target,c)||(c.parent_id||null)===(target?.id||null)))return;
+  if(unsavedNotes.size)throw Error('ابتدا منتظر ذخیرهٔ یادداشت باز بمان.');
+  if(remove&&!confirm('پوشهٔ «'+name(c)+'» با همهٔ زیرپوشه‌ها و یادداشت‌هایش از فهرست برداشته شود؟'))return;
+  let request=db.from('life_categories').update(remove?{deleted_at:new Date().toISOString()}:{parent_id:target?.id||null})
+    .eq('user_id',user.id).eq('id',c.id).is('deleted_at',null);
+  request=c.parent_id?request.eq('parent_id',c.parent_id):request.is('parent_id',null);
+  const saved=await q(request.select('id').maybeSingle());
+  if(!saved)throw Error('پوشه تغییر کرده است. دوباره امتحان کن.');
+  const next=remove&&current&&insideFolder(current,c)?c.parent_id:current?.id;
+  await load();show(cats.find(x=>x.id===next)||null);
+  status(remove?'پوشه از فهرست برداشته شد.':'پوشه به «'+(target?pathName(target):'صفحه اصلی')+'» منتقل شد.');
+}
+let draggingFolder=null;
+function folderActions(c,parent){
+  if(!editableFolder(c))return;
+  let dialog=null;
+  function destinations(){
+    if(dialog?.open)return dialog;
+    dialog=el('dialog','',document.body);dialog.dir='rtl';dialog.className='folder-destinations';
+    dialog.setAttribute('aria-label','عملیات پوشه '+name(c));
+    el('h3','انتقال «'+name(c)+'» به',dialog);
+    const list=el('div','',dialog);list.className='folder-target-list';
+    for(const target of [null,...cats.filter(x=>!insideFolder(x,c)).sort((a,b)=>pathName(a).localeCompare(pathName(b),'fa'))]){
+      if((target?.id||null)===(c.parent_id||null))continue;
+      const dest=btn(target?pathName(target):'صفحه اصلی',list,()=>{dialog.close();return updateFolder(c,target)});
+      dest.dataset.destination=target?.id||'';
+    }
+    btn('حذف پوشه',dialog,()=>{dialog.close();return updateFolder(c,null,true)}).className='folder-remove';
+    btn('انصراف',dialog,()=>dialog.close());
+    const opened=dialog;opened.addEventListener('close',()=>opened.remove(),{once:true});
+    dialog.showModal();return dialog;
+  }
+  const handle=btn('⠿',parent,destinations);handle.className='folder-action-handle';
+  handle.title='جابه‌جایی یا حذف '+name(c);handle.setAttribute('aria-label',handle.title);
+  handle.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return;
+    const id=e.pointerId,x=e.clientX,y=e.clientY;
+    handle.setPointerCapture(id);let box=null,over=null;
+    function move(ev){
+      if(ev.pointerId!==id||(!box&&Math.hypot(ev.clientX-x,ev.clientY-y)<7))return;
+      if(!box)box=destinations();
+      const list=box.querySelector('.folder-target-list'),rect=list.getBoundingClientRect();
+      if(ev.clientY<rect.top+28)list.scrollTop-=22;
+      if(ev.clientY>rect.bottom-28)list.scrollTop+=22;
+      over?.classList.remove('folder-over');
+      over=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('[data-destination]');
+      over?.classList.add('folder-over');
+    }
+    function finish(ev){
+      if(ev.pointerId!==id)return;
+      window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finish,true);window.removeEventListener('pointercancel',finish,true);
+      if(!box)return;
+      if(ev.type==='pointerup'){move(ev);if(over){over.click();return}}
+      box.close();
+    }
+    window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',finish,true);window.addEventListener('pointercancel',finish,true);
+  };
+}
+
 function folderTile(c,parent){
   const card=el('div','',parent);card.className='folder-tile';
   const open=btn(name(c),card,()=>show(c));
+  if(editableFolder(c)){
+    card.classList.add('movable-folder');open.draggable=true;
+    open.ondragstart=e=>{draggingFolder=c;e.dataTransfer.setData('text/plain',name(c));e.dataTransfer.effectAllowed='move'};
+    open.ondragend=()=>{draggingFolder=null;document.querySelectorAll('.folder-over').forEach(n=>n.classList.remove('folder-over'))};
+    folderActions(c,card);
+  }
+  card.ondragover=e=>{if(draggingFolder&&!insideFolder(c,draggingFolder)){e.preventDefault();card.classList.add('folder-over')}};
+  card.ondragleave=e=>{if(!card.contains(e.relatedTarget))card.classList.remove('folder-over')};
+  card.ondrop=e=>{e.preventDefault();card.classList.remove('folder-over');const source=draggingFolder;draggingFolder=null;if(source)updateFolder(source,c).catch(err=>status(err.message))};
   renamePencil(c,card,()=>{open.textContent=name(c)});
   return open;
 }
@@ -113,6 +205,7 @@ renamePencil(c,folderHeading,()=>{
   const title=content.querySelector('[data-folder-note-heading]');
   if(title)title.textContent='یادداشت‌های '+name(c);
 });
+folderActions(c,folderHeading);
 practice.folderButton(c,content);addGarmin(content,c.id,pathName(c,folderRole),db,user.id,el);editor(content,c,noteId,subject).catch(e=>status(e.message))}async function editor(v,c,noteId=null,subject=false){const training=strengthPath(pathName(c,folderRole));let s=el('section','',v);const noteHeading=el('h3',training?'دفتر تمرین':subject?'یادداشت‌های '+name(c):'یادداشت‌ها',s);if(subject&&!training)noteHeading.dataset.folderNoteHeading='';let list=el('div','',s),form=el('div','',s);form.className='note-editor';const notes=new Map(),buttons=new Map();
 let currentId=null,finish=null,switching=false,editingDay=null;
 const book=training?trainingBook({list,notes,select,el,btn,db,owner:user.id,category:c.id,host:v}):null;
