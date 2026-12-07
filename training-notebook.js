@@ -15,7 +15,7 @@ export function trainingBook({list,notes,select,el,btn,db,owner,category,host}){
   let workouts=new Map(),report=null,activeDay=null,revision=0,problem='';
   const opened=new Set(),pending=new Set(),messages=new Map(),checked=new Map();
   async function fetchDay(day){
-    if(!day||pending.has(day)||Date.now()-(checked.get(day)||0)<15000)return;
+    if(!day||pending.has(day)||(workouts.has(day)&&Date.now()-(checked.get(day)||0)<15000))return;
     if(!navigator.onLine){messages.set(day,'برای دریافت تمرین این روز به اینترنت وصل شو.');drawReport();return}
     pending.add(day);
     messages.set(day,'در حال دریافت تمرین همین روز از گارمین…');drawReport();
@@ -81,5 +81,5 @@ export function trainingBook({list,notes,select,el,btn,db,owner,category,host}){
   }
   host.addEventListener('strength-sync',refresh);
   void fetchDay(trainingToday());
-  return {draw,openDay,refresh,report(parent,day){activeDay=day;report=el('details','',parent);report.className='training-report';drawReport();void fetchDay(day)},changeDay(day){activeDay=day;drawReport();void fetchDay(day)}};
+  return {draw,openDay,refresh,report(parent,day){activeDay=day;report=el('details','',parent);report.className='training-report';report.open=!!day;drawReport();void fetchDay(day)},changeDay(day){activeDay=day;if(report)report.open=!!day;drawReport();void fetchDay(day)}};
 }
