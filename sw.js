@@ -1,10 +1,13 @@
-const version='my-life-main-shell-v1';
+const version='my-life-main-shell-v2';
 const root=self.registration.scope;
 const sdk='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
 const files=['index.html','device-data.js','offline-store.js','accounting.js?v=business-directory','leitner.js?v=practice-only','garmin-notes.js?v=training-days','training-notebook.js','meeting-minutes.js?v=device','planner-tools.js?v=garmin-1','manifest.webmanifest','icon.svg','offline.html','offline-page.js'].map(x=>new URL(x,root).href);
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(version);
-  await cache.addAll([...files,sdk].map(url=>new Request(url,{cache:'reload',mode:'cors'})));
+  const savedSDK=await caches.match(sdk);
+  await cache.addAll(files.map(url=>new Request(url,{cache:'reload',mode:'cors'})));
+  if(savedSDK)await cache.put(sdk,savedSDK);
+  else await cache.add(new Request(sdk,{cache:'reload',mode:'cors'}));
   if(!(await (await cache.match(files[0])).text()).includes("from './device-data.js'"))throw Error('App update is still publishing');
   await self.skipWaiting();
 })()));
@@ -20,9 +23,9 @@ self.addEventListener('fetch',e=>{
     const cache=await caches.open(version),key=navigation?files[0]:url.href;
     if(url.href===sdk)return (await cache.match(key))||fetch(e.request);
     try{
-      const response=await fetch(navigation?new Request(files[0],{cache:'no-cache'}):e.request);
+      const response=await fetch(navigation?new Request(files[0],{cache:'no-cache'}):new Request(e.request,{cache:'no-cache'}));
       if(!response.ok)throw Error('Unavailable');
-      await cache.put(key,response.clone());return response;
+      try{await cache.put(key,response.clone())}catch{}return response;
     }catch{ return (await cache.match(key))||Response.error(); }
   })());
 });
