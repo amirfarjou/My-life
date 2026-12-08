@@ -57,7 +57,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
           btn(title,list,()=>open(id)).className='home-account';
         }
       }
-      listBooks().catch(e=>{status(e.message);if(list.isConnected)btn('تلاش مجدد',list,listBooks)});
+      listBooks().then(async()=>{if(navigator.onLine){await db.refreshSection?.('money');if(list.isConnected)await listBooks()}}).catch(e=>{status(e.message);if(list.isConnected)btn('تلاش مجدد',list,listBooks)});
       btn('گزارش مجموع کارها',folders,()=>open('all-work')).className='business-summary';
       return;
     }
@@ -330,10 +330,10 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     load(true).catch(e=>status(e.message));
   }
   window.addEventListener('life-money-refreshed',ledgerUpdated);
-  load().then(()=>{
+  load().then(async()=>{
     if(!pane.isConnected)return;
     if(record)edit(record);
-    if(navigator.onLine)return db.refreshFromServer?.();
+    if(navigator.onLine){await db.refreshSection?.('money');if(pane.isConnected){await loadCategories();await load(true)}}
   }).catch(e=>status(e.message));
   }
 }
