@@ -38,7 +38,7 @@
 .folder-destinations{border:1px solid #82755d;border-radius:14px;background:#24242b;color:white;max-width:min(90vw,32rem)}
 .folder-target-list{display:grid;gap:4px;max-height:55vh;overflow:auto}.folder-target-list button{text-align:start}
 .folder-over{outline:2px solid #efcc86}.folder-remove{color:#ffaaaa}
-</style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="offlineAccess" hidden><small id="offlineState"></small><button id="syncConflict" hidden>بررسی تداخل</button><a id="oldDrafts" href="./offline.html" hidden>پیش‌نویس‌های نسخهٔ قبل</a></div><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script><script type="module">
+</style><header><h2>MY LIFE</h2><button id="out" hidden>خروج</button></header><div id="offlineAccess" hidden><small id="offlineState"></small><button id="appUpdate" hidden>باز کردن نسخهٔ جدید</button><button id="syncConflict" hidden>بررسی تداخل</button><a id="oldDrafts" href="./offline.html" hidden>پیش‌نویس‌های نسخهٔ قبل</a></div><div id="status" role="status"></div><form id="login"><div class="login-mark" aria-hidden="true">M</div><h1>MY LIFE</h1><p class="login-sub">فضای شخصی مدیریت زندگی</p><label for="email">ایمیل</label><input id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="name@example.com" required><label for="pw">رمز عبور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required><button type="submit">ورود به فضای شخصی</button><small>ورود به حساب اختصاصی شما</small></form><main id="app" hidden><nav id="nav"><button id="back" hidden>↩ بازگشت</button><button id="home">⌂ خانه</button></nav><button id="add">＋ افزودن پوشه</button><h2 id="heading"></h2><div id="view"></div></main><script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script><script type="module">
 import {activeKey,uploadItems,localItems} from './offline-store.js';
 import {accounting} from './accounting.js?v=business-directory';
 import {practiceTools} from './leitner.js?v=practice-only';
@@ -391,7 +391,25 @@ const back=el('button','بازگشت به سرفصل‌ها',p);back.type='butto
   openDay:(day,id)=>{plannerDay=day;planner(id)},
   screen:title=>{current=null;$('back').hidden=false;$('add').hidden=true;$('heading').textContent=title;const panel=el('div');$('view').replaceChildren(panel);return panel},
   settle:async()=>{await Promise.all([...pending.keys()].map(flush));if(pending.size||unsavedNotes.size)throw Error('ابتدا منتظر ذخیره تغییرات بمانید')}
-});const practice=practiceTools({db,q,el,btn,user:()=>user,cats:()=>cats,pathName,show,view:()=>{ $('add').hidden=true;return $('view') },back:()=>$('back'),heading:()=>$('heading'),status,url:db.supabaseUrl});const shell='serviceWorker' in navigator?navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).catch(()=>null):Promise.resolve(null);
+});const practice=practiceTools({db,q,el,btn,user:()=>user,cats:()=>cats,pathName,show,view:()=>{ $('add').hidden=true;return $('view') },back:()=>$('back'),heading:()=>$('heading'),status,url:db.supabaseUrl});const shell='serviceWorker' in navigator?navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).catch(()=>null):Promise.resolve(null);
+if('serviceWorker' in navigator){
+  let controlled=!!navigator.serviceWorker.controller,lastCheck=0;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(controlled)$('appUpdate').hidden=false;
+    controlled=true;
+  });
+  async function checkAppUpdate(){
+    if(document.hidden||!navigator.onLine||Date.now()-lastCheck<60000)return;
+    lastCheck=Date.now();
+    try{const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update()}catch{}
+  }
+  document.addEventListener('visibilitychange',checkAppUpdate);
+  window.addEventListener('online',checkAppUpdate);
+  $('appUpdate').onclick=()=>{
+    if(unsavedNotes.size||pending.size){status('پس از ذخیره شدن تغییرات، نسخهٔ جدید را باز کن.');return}
+    if(confirm('صفحه دوباره باز شود؟ ابتدا فرم‌های باز را ذخیره کن.'))location.reload();
+  };
+}
 window.addEventListener('life-sync-conflict',()=>{$('syncConflict').hidden=!device.hasConflict()});
 $('syncConflict').onclick=()=>device.resolveConflict().catch(e=>status(e.message));
 async function start(u,online=true){
