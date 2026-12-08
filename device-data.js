@@ -87,9 +87,13 @@ export function deviceData(remote,notify){
     workoutRead=read.catch(()=>{});
     return read;
   }
-  async function pull(user){
-    for(const tab of tables){
-      if(tab==='life_garmin_workouts'){await refreshWorkouts(user);continue}
+  const tableReads=new Map();
+  function readTable(user,tab){
+    const key=user+':'+tab;
+    if(!tableReads.has(key))tableReads.set(key,readRows(user,tab).finally(()=>tableReads.delete(key)));
+    return tableReads.get(key);
+  }
+  async function readRows(user,tab){
       if(!authorized(user)||!navigator.onLine)return;
       const stamp=await read('mirror',[user,'$writes'])||0;
       const all=[];
@@ -103,13 +107,25 @@ export function deviceData(remote,notify){
       // A write or replay during the fetch must not be erased by the older response.
       await transaction(['queue','mirror'],'readwrite',async s=>{
         if(!authorized(user))return;
-        if((await req(s('queue').index('owner').count(user)))||stamp!==(await req(s('mirror').get([user,'$writes']))||0))return;
-        await req(s('mirror').put(all,[user,tab]));
+        if(stamp!==(await req(s('mirror').get([user,'$writes']))||0))return;
+        const watchDaily=tab==='life_daily'||tab==='life_daily_folders';
+        const queue=s('queue').index('owner');
+        const queued=await req(queue.count(user))?await req(queue.getAll(user)):[];
+        const identity=r=>JSON.stringify(keys[tab].map(k=>r[k]));
+        const dirty=new Set(queued.filter(entry=>entry.tab===tab).map(entry=>identity(entry.identity)));
+        const old=(watchDaily||dirty.size)?await req(s('mirror').get([user,tab])):null;
+        const rows=dirty.size?all.filter(row=>!dirty.has(identity(row))).concat((old||[]).filter(row=>dirty.has(identity(row)))):all;
+        if(old&&watchDaily&&JSON.stringify(old)===JSON.stringify(rows))return;
+        await req(s('mirror').put(rows,[user,tab]));
         return true;
-      }).then(changed=>{if(changed&&tab==='life_money_entries'&&authorized(user))window.dispatchEvent(new Event('life-money-refreshed'))});
+      }).then(changed=>{if(changed&&authorized(user)){if(tab==='life_money_entries')window.dispatchEvent(new Event('life-money-refreshed'));if(tab==='life_daily'||tab==='life_daily_folders')window.dispatchEvent(new Event('life-daily-refreshed'))}});
+  }
+  async function pull(user){
+    for(const tab of tables){
+      if(tab==='life_garmin_workouts')await refreshWorkouts(user);
+      else await readTable(user,tab);
     }
   }
-  
   async function refresh(user){
     if(pulling)return pulling;
 
@@ -287,6 +303,12 @@ export function deviceData(remote,notify){
       if(name==='garmin-workouts'&&response.data?.connected&&!response.error)await refreshWorkouts(user);
       return response;
     }},
+    async refreshSection(section){
+      const user=owner;
+      if(!navigator.onLine||!authorized(user))return;
+      const tabs=section==='daily'?['life_daily','life_daily_folders']:['life_money_entries','life_work_books','life_money_categories','life_work_categories'];
+      await Promise.all(tabs.map(tab=>readTable(user,tab)));
+    },
     async refreshFromServer(){
       if(navigator.onLine){lastPull=0;await sync();if(pulling)await pulling;}
     },
