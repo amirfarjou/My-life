@@ -11,7 +11,7 @@ function monthLabel(day){
   const p=Object.fromEntries(monthFormat.formatToParts(new Date(day+'T12:00:00Z')).map(x=>[x.type,x.value]));
   return p.month+' '+p.year;
 }
-export function trainingBook({list,notes,select,el,btn,db,owner,category,host}){
+export function trainingBook({list,notes,select,el,btn,db,owner,category,host,strength=true}){
   let workouts=new Map(),report=null,activeDay=null,revision=0,problem='';
   const opened=new Set(),pending=new Set(),messages=new Map(),checked=new Map();
   async function fetchDay(day){
@@ -50,7 +50,11 @@ export function trainingBook({list,notes,select,el,btn,db,owner,category,host}){
         lastMonth=month;
       }
       const entries=days.get(day);
-      if(entries.length<=1)btn(format(dayFormat,day),group,()=>openDay(day)).className='note-title';
+      if(entries.length<=1){
+        const title=entries[0]?.title;
+        const caption=!strength&&title&&title!=='بدون عنوان'?' · '+title:'';
+        btn(format(dayFormat,day)+caption,group,()=>openDay(day)).className='note-title';
+      }
       else {const more=el('details','',group);el('summary',format(dayFormat,day),more);for(const n of entries)rowButton(more,n)}
     }
     if(undated.length){
@@ -79,6 +83,7 @@ export function trainingBook({list,notes,select,el,btn,db,owner,category,host}){
     }catch{if(current!==revision)return;problem='خواندن گزارش ساعت ممکن نشد. دوباره از بخش آنالیز ساعت همگام کن.'}
     draw();drawReport();
   }
+  if(!strength)return {draw,openDay,refresh:draw,changeDay(day){if(day)opened.add(monthLabel(day))}};
   host.addEventListener('strength-sync',refresh);
   void fetchDay(trainingToday());
   return {draw,openDay,refresh,report(parent,day){activeDay=day;report=el('details','',parent);report.className='training-report';report.open=!!day;drawReport();void fetchDay(day)},changeDay(day){activeDay=day;if(report)report.open=!!day;drawReport();void fetchDay(day)}};
