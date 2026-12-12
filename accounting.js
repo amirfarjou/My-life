@@ -1,6 +1,6 @@
 import {parts,convert} from './planner-tools.js?v=garmin-1';
 const rules=[
-  ['خرید سوپرمارکت',/سوپر|بقال|خواربار|مواد غذایی|فروشگاه زنجیره/],
+  ['سوپر مارکت',/سوپر|بقال|خواربار|مواد غذایی|فروشگاه زنجیره/],
   ['کافه و رستوران',/کافه|قهوه|رستوران|فست فود|پیتزا|ناهار|شام/],
   ['قرض',/قرض|بدهی|طلب|اقساط|قسط/],
   ['همسر',/همسر|خانومم|خانمم/],
@@ -74,8 +74,12 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   let rangeStart='',rangeEnd='',selectedGroup='',detailGroup=null;
   let reportsOpen=false,entries=[],version=0,month=keyOfDay(today());
   const customCategories=new Set();
+  function canonical(name){
+    if(!book&&/^(خرید)?سوپرمارکت$/.test(name?.replace(/[\s‌]/g,'')))return 'سوپر مارکت';
+    return name;
+  }
   function categoryNames(){
-    return new Set([...(book?[]:rules.map(r=>r[0])),...customCategories,...entries.filter(r=>book||r.direction!=='in').map(r=>r.category).filter(Boolean),'سایر']);
+    return new Set([...(book?[]:rules.map(r=>r[0])),...customCategories,...entries.filter(r=>book||r.direction!=='in').map(r=>canonical(r.category)).filter(Boolean),'سایر']);
   }
   function refreshOptions(){
     const options=form.querySelector('datalist');
@@ -84,7 +88,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     for(const name of categoryNames())el('option','',options).value=name;
   }
   function categoryAction(parent,onChoose){const addCategory=btn('＋ افزودن سرفصل',parent,async()=>{
-    const name=prompt('نام سرفصل جدید')?.trim();
+    const name=canonical(prompt('نام سرفصل جدید')?.trim());
     if(!name)return;
     if(name.length>100)throw Error('نام سرفصل باید حداکثر ۱۰۰ نویسه باشد.');
     if(categoryNames().has(name)){onChoose(name);status('این سرفصل در فهرست موجود است');return}
@@ -102,11 +106,11 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
       if(book)query=query.eq('book_id',book);
       const page=await q(query.order('name').range(start,start+299));
       if(!pane.isConnected)return;
-      for(const row of page)customCategories.add(row.name);
+      for(const row of page)customCategories.add(canonical(row.name));
       refreshOptions();if(page.length<300)break;
     }
   }
-  if(!overview)loadCategories().catch(e=>status(e.message));
+  if(!overview)loadCategories().then(()=>{if(reportsOpen)draw()}).catch(e=>status(e.message));
 
   if(!overview)btn('＋ تراکنش دستی',controls,()=>edit(null));
 
@@ -151,7 +155,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   function personalIncome(row){return row.book_id==null&&row.direction==='in'}
   function groupName(row){
     if(personalIncome(row))return row.funding_source?'منبع تأمین · '+row.funding_source:'منبع تعیین‌نشده'+(row.category?' · '+row.category:'');
-    return row.category;
+    return canonical(row.category);
   }
   function edit(row){
     if(form.childElementCount&&!confirm('ویرایش فعلی بسته شود؟'))return;
@@ -176,7 +180,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     }
     const desc=field(form,'شرح');desc.value=original.description||'';desc.placeholder='مثلاً خرید سوپرمارکت محله';
     if(original.fingerprint)el('small','اقتصادنوین · دفتر شخصی',form);
-    const category=field(form,'سرفصل');category.value=original.category||'';
+    const category=field(form,'سرفصل');category.value=canonical(original.category)||'';
     const options=el('datalist','',form);options.id='money-categories-'+draftId;category.setAttribute('list',options.id);
     refreshOptions();
     const source=field(form,'منبع تأمین','select');
@@ -206,7 +210,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
       const funding=source.selectedOptions[0]===addSource?newSource.value.trim():source.value;
       if(income&&!funding)throw Error('منبع تأمین واریز را انتخاب کن.');
       if(!income&&!category.value.trim())throw Error('سرفصل تراکنش را انتخاب کن.');
-      const data={book_id:book||null,entry_day:entryDay,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:income?'':category.value.trim(),funding_source:income?funding:null,posted:true,updated_at:new Date().toISOString()};
+      const data={book_id:book||null,entry_day:entryDay,direction:direction.value,rial:Number(value),description:desc.value.trim(),category:income?'':canonical(category.value.trim()),funding_source:income?funding:null,posted:true,updated_at:new Date().toISOString()};
       save.disabled=true;
       try{
         const table=db.from('life_money_entries');
@@ -231,35 +235,57 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     if(book)btn('بستن',form,closeForm);
     desc.focus();
   }
-  function calendarField(parent,label,value,choose){
-    const box=el('details','',parent);
-    el('summary',label+' · '+(value?new Date(value+'T12:00:00').toLocaleDateString('fa-IR'):'انتخاب تاریخ'),box);
-    const panel=el('div','',box);
-    let cursor=new Date((value||today())+'T12:00:00Z');
+  const persianDate=iso=>new Date(iso+'T12:00:00Z').toLocaleDateString('fa-IR',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'});
+  function pickRange(){
+    const dialog=el('dialog','',pane);dialog.className='ledger-dates';dialog.dir='rtl';
+    dialog.setAttribute('aria-label','تقویم شمسی گزارش');
+    dialog.onclose=()=>dialog.remove();
+    let start=rangeStart,end=rangeEnd,cursor=new Date((start||today())+'T12:00:00');
+    const header=el('div','',dialog);header.className='dates-nav';
+    el('strong','بازهٔ گزارش',header);
+    btn('انصراف',header,()=>dialog.close());
+    const dates=el('div','',dialog);dates.className='dates-fields';
+    let pickingEnd=false;
+    const from=btn('',dates,()=>{pickingEnd=false;if(start)cursor=new Date(start+'T12:00:00');render()});
+    const to=btn('',dates,()=>{pickingEnd=true;if(end)cursor=new Date(end+'T12:00:00');render()});
+    const panel=el('div','',dialog);
+    const apply=btn('نمایش گزارش',dialog,()=>{
+      if(!start||!end)return;
+      rangeStart=start;rangeEnd=end;month='range';detailGroup=null;dialog.close();draw();
+    });
+    apply.className='dates-apply';
     function render(){
+      from.textContent='از '+(start?persianDate(start):'تاریخ شروع');
+      to.textContent='تا '+(end?persianDate(end):'تاریخ پایان');to.disabled=!start;
+      from.setAttribute('aria-pressed',String(!pickingEnd));to.setAttribute('aria-pressed',String(pickingEnd));
+      apply.disabled=!start||!end;
       panel.replaceChildren();
-      const [year,month]=parts(cursor);
-      const first=new Date(convert(year,month,1)+'T12:00:00Z');
-      const nav=el('div','',panel);
-      nav.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:.4rem';
-      btn('ماه قبل',nav,()=>{cursor=new Date(first);cursor.setUTCDate(cursor.getUTCDate()-1);render()});
-      el('strong',keyOfDay(first.toISOString().slice(0,10)),nav);
-      btn('ماه بعد',nav,()=>{cursor=new Date(first);cursor.setUTCDate(cursor.getUTCDate()+31);render()});
-      const grid=el('div','',panel);grid.dir='rtl';
-      grid.style.cssText='display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center;max-width:26rem';
+      const [year,m]=parts(cursor);
+      const firstISO=convert(year,m,1);
+      const first=new Date(firstISO+'T12:00:00');
+      const nav=el('div','',panel);nav.className='dates-nav';
+      function shift(delta){cursor=new Date(first);cursor.setDate(first.getDate()+delta);render()}
+      btn('ماه قبل',nav,()=>shift(-1));
+      el('strong',keyOfDay(firstISO),nav);
+      btn('ماه بعد',nav,()=>shift(31));
+      const grid=el('div','',panel);grid.className='dates-grid';
       for(const day of ['ش','ی','د','س','چ','پ','ج'])el('span',day,grid);
-      for(let i=0;i<(first.getUTCDay()+1)%7;i++)el('span','',grid);
-      const day=new Date(first);
-      for(let n=1;parts(day)[1]===month;n++,day.setUTCDate(day.getUTCDate()+1)){
-        const iso=day.toISOString().slice(0,10);
-        const button=btn(n.toLocaleString('fa-IR'),grid,()=>choose(iso));
-        button.style.padding='.45rem 0';
-        button.setAttribute('aria-label',label+' '+day.toLocaleDateString('fa-IR'));
-        button.setAttribute('aria-pressed',String(iso===value));
+      for(let i=0;i<(first.getDay()+1)%7;i++)el('span','',grid);
+      const date=new Date(first);
+      for(let n=1;parts(date)[1]===m;n++,date.setDate(date.getDate()+1)){
+        const iso=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+        const cell=btn(n.toLocaleString('fa-IR'),grid,()=>{
+          if(!pickingEnd){start=iso;end='';pickingEnd=true}
+          else{end=iso;if(end<start)[start,end]=[end,start];pickingEnd=false}
+          render();
+        });
+        cell.setAttribute('aria-label',persianDate(iso));cell.dataset.day=iso;
+        if(iso===start||iso===end)cell.className='date-edge';
+        else if(iso>start&&iso<end)cell.className='date-middle';
+        if(iso===today())cell.setAttribute('aria-current','date');
       }
-      if(value)btn('پاک کردن تاریخ',panel,()=>choose(''));
     }
-    box.ontoggle=()=>{if(box.open)render()};
+    render();dialog.showModal();
   }
   function draw(){
     report.replaceChildren();const inbox=entries.filter(r=>!r.posted);
@@ -267,7 +293,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     function line(r,parent=report){
       const day=new Date(r.entry_day+'T12:00:00Z').toLocaleDateString('fa-IR');
       const direction=r.direction==='in'?'واریز':r.direction==='out'?'برداشت':'نوع نامشخص';
-      btn([day,direction,r.rial?money(r.rial):'مبلغ نیاز به بررسی',r.description,r.posted?groupName(r):r.category,r.posted?'ویرایش':''].filter(Boolean).join(' · '),parent,()=>overview?open(r.book_id,r):edit(r)).className='money-line';
+      btn([day,direction,r.rial?money(r.rial):'مبلغ نیاز به بررسی',r.description,r.posted?groupName(r):canonical(r.category),r.posted?'ویرایش':''].filter(Boolean).join(' · '),parent,()=>overview?open(r.book_id,r):edit(r)).className='money-line';
     }
     for(const row of inbox)line(row,pendingBox);
     const toggle=btn('گزارش‌گیری',report,()=>{reportsOpen=!reportsOpen;draw()});toggle.setAttribute('aria-expanded',String(reportsOpen));
@@ -276,12 +302,10 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     el('option','کلی · همهٔ ماه‌ها',months).value='all';
     const posted=entries.filter(r=>r.posted);
     for(const m of new Set([keyOfDay(today()),...(['all','range'].includes(month)?[]:[month]),...posted.map(r=>keyOfDay(r.entry_day))]))el('option',m,months).value=m;
-    el('option','بازهٔ دلخواه',months).value='range';
+    if(month==='range')el('option','بازهٔ انتخابی',months).value='range';
     months.value=month;months.onchange=()=>{detailGroup=null;month=months.value;draw()};
-    if(month==='range'){
-      calendarField(report,'از تاریخ',rangeStart,value=>{detailGroup=null;rangeStart=value;draw()});
-      calendarField(report,'تا تاریخ',rangeEnd,value=>{detailGroup=null;rangeEnd=value;draw()});
-    }
+    const choose=btn(month==='range'?'از '+persianDate(rangeStart)+' تا '+persianDate(rangeEnd):'انتخاب از تقویم شمسی',report,pickRange);
+    choose.className='dates-open';
     const subjects=field(report,'سرفصل گزارش','select');
     el('option','همهٔ سرفصل‌ها',subjects).value='';
     const names=new Set([...categoryNames(),...posted.map(groupName),selectedGroup].filter(Boolean));
@@ -303,7 +327,11 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
       g.rows.push(r);groups.set(name,g);
     }
     const totals=(i,o)=>'واریز '+money(i)+' · برداشت '+money(o)+' · خالص '+money(i-o);
-    el('p','جمع گزارش · '+rows.length.toLocaleString('fa-IR')+' تراکنش · '+totals(income,out),report);
+    const summary=el('section','',report);summary.className='ledger-summary';
+    el('strong','جمع گزارش · '+rows.length.toLocaleString('fa-IR')+' تراکنش',summary);
+    for(const [label,value] of [['واریز',income],['برداشت',out],['خالص',income-out]]){
+      const metric=el('div','',summary);el('small',label,metric);el('b',money(value),metric);
+    }
     if(!rows.length)el('p','برای این انتخاب تراکنش ثبت‌شده‌ای وجود ندارد.',report);
     const selected=groups.get(detailGroup);
     if(selected){
@@ -316,9 +344,12 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     }
     detailGroup=null;
     const grid=el('div','',report);grid.className='report-categories';
+    if(!overview)categoryAction(grid,name=>{selectedGroup=name;detailGroup=null;draw()}).className='category-plus';
+    if(selectedGroup&&!groups.has(selectedGroup))groups.set(selectedGroup,{rows:[],income:0n,out:0n});
     for(const [name,group] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'fa'))){
       const button=btn('',grid,()=>{detailGroup=name;draw()});
       el('strong',name,button);
+      if(!group.rows.length){el('small','جمع · '+money(0),button);button.disabled=true}
       if(group.out)el('small','جمع برداشت · '+money(group.out),button);
       if(group.income)el('small','جمع واریز · '+money(group.income),button);
       if(group.income&&group.out)el('small','خالص · '+money(group.income-group.out),button);
