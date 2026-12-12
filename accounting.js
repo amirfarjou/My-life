@@ -71,7 +71,7 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
   const overview=book==='all-work';
   el('h4',overview?'گزارش همهٔ پوشه‌های کاری':book?'دفتر کاری · '+books.get(book):'دفتر شخصی',pane);
   const controls=el('div','',pane),form=el('div','',pane),report=el('div','',pane);
-  let rangeStart='',rangeEnd='',selectedGroup='';
+  let rangeStart='',rangeEnd='',selectedGroup='',detailGroup=null;
   let reportsOpen=false,entries=[],version=0,month=keyOfDay(today());
   const customCategories=new Set();
   function categoryNames(){
@@ -277,17 +277,17 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     const posted=entries.filter(r=>r.posted);
     for(const m of new Set([keyOfDay(today()),...(['all','range'].includes(month)?[]:[month]),...posted.map(r=>keyOfDay(r.entry_day))]))el('option',m,months).value=m;
     el('option','بازهٔ دلخواه',months).value='range';
-    months.value=month;months.onchange=()=>{month=months.value;draw()};
+    months.value=month;months.onchange=()=>{detailGroup=null;month=months.value;draw()};
     if(month==='range'){
-      calendarField(report,'از تاریخ',rangeStart,value=>{rangeStart=value;draw()});
-      calendarField(report,'تا تاریخ',rangeEnd,value=>{rangeEnd=value;draw()});
+      calendarField(report,'از تاریخ',rangeStart,value=>{detailGroup=null;rangeStart=value;draw()});
+      calendarField(report,'تا تاریخ',rangeEnd,value=>{detailGroup=null;rangeEnd=value;draw()});
     }
     const subjects=field(report,'سرفصل گزارش','select');
     el('option','همهٔ سرفصل‌ها',subjects).value='';
     const names=new Set([...categoryNames(),...posted.map(groupName),selectedGroup].filter(Boolean));
     for(const name of [...names].sort((a,b)=>a.localeCompare(b,'fa')))el('option',name,subjects).value=name;
     subjects.value=selectedGroup;
-    subjects.onchange=()=>{selectedGroup=subjects.value;draw()};
+    subjects.onchange=()=>{detailGroup=null;selectedGroup=subjects.value;draw()};
     if(month==='range'&&rangeStart&&rangeEnd&&rangeStart>rangeEnd){
       el('p','تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.',report);return;
     }
@@ -305,10 +305,23 @@ export function accounting(host,{db,owner,el,btn,q,status,initialLedger=null}){
     const totals=(i,o)=>'واریز '+money(i)+' · برداشت '+money(o)+' · خالص '+money(i-o);
     el('p','جمع گزارش · '+rows.length.toLocaleString('fa-IR')+' تراکنش · '+totals(income,out),report);
     if(!rows.length)el('p','برای این انتخاب تراکنش ثبت‌شده‌ای وجود ندارد.',report);
-    for(const [name,g] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'fa'))){
-      const details=el('details','',report);
-      el('summary',name+' · '+g.rows.length.toLocaleString('fa-IR')+' تراکنش · '+totals(g.income,g.out),details);
-      for(const r of g.rows)line(r,details);
+    const selected=groups.get(detailGroup);
+    if(selected){
+      const detail=el('section','',report);detail.className='report-detail';
+      btn('بازگشت به سرفصل‌ها',detail,()=>{detailGroup=null;draw()});
+      el('h4',detailGroup+' · '+selected.rows.length.toLocaleString('fa-IR')+' تراکنش',detail);
+      el('p',totals(selected.income,selected.out),detail);
+      for(const row of selected.rows)line(row,detail);
+      return;
+    }
+    detailGroup=null;
+    const grid=el('div','',report);grid.className='report-categories';
+    for(const [name,group] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'fa'))){
+      const button=btn('',grid,()=>{detailGroup=name;draw()});
+      el('strong',name,button);
+      if(group.out)el('small','جمع برداشت · '+money(group.out),button);
+      if(group.income)el('small','جمع واریز · '+money(group.income),button);
+      if(group.income&&group.out)el('small','خالص · '+money(group.income-group.out),button);
     }
   }
   async function load(onlyChanges=false){
